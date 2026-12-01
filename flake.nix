@@ -86,12 +86,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # The self-improving AI agent built by Nous Research
-    hermes-agent = {
-      url = "github:NousResearch/hermes-agent";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Local Anthropic-compatible proxy backed by ChatGPT/Codex subscription
     claude-code-proxy = {
       url = "github:raine/claude-code-proxy";

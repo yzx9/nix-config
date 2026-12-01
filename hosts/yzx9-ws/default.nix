@@ -16,10 +16,6 @@ inputs.self.lib.mkNixosConfiguration {
       dev.enable = true;
     };
 
-    permittedInsecurePackages = [
-      "olm-3.2.16"
-    ];
-
     proxy.selfHost.enable = true;
     nvidia.enable = true;
     docker = {
@@ -43,8 +39,4 @@ inputs.self.lib.mkNixosConfiguration {
     # enable binfmt QEMU
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
   };
-
-  home.imports = [
-    ./hermes-agent.nix
-  ];
 }
