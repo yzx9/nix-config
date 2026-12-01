@@ -52,13 +52,10 @@ lib.mkIf config.my.host.gui {
           yzx9.vaa3d-x # only support darwin now
 
           # installed via brew, add a wrapper to set the proxy for it
-          (mkAppWithProxy "element-desktop" "Element")
           (mkAppWithProxy "chatgpt" "ChatGPT")
         ]
       )
       ++ lib.optionals (!isDarwin) [
-        element-desktop # Matrix client
-
         # design
         inkscape # SVG design, broken on darwin: #383860
       ]

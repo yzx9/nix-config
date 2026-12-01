@@ -74,7 +74,6 @@ in
 
         # chat
         "wechat"
-        "element"
 
         # misc
         "hyperconnect" # xiaomi remote control
