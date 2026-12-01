@@ -27,8 +27,4 @@ inputs.self.lib.mkDarwinConfiguration {
   host.imports = [
     ./distributed-builds.nix
   ];
-
-  home.imports = [
-    ./mira-companion.nix
-  ];
 }

@@ -80,12 +80,6 @@
       };
     };
 
-    # BOOX Mira e-paper panel companion (macOS notifier + presence sensor)
-    mira-panel = {
-      url = "github:yzx9/mira-panel";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # Local Anthropic-compatible proxy backed by ChatGPT/Codex subscription
     claude-code-proxy = {
       url = "github:raine/claude-code-proxy";

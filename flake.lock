@@ -216,26 +216,6 @@
         "type": "github"
       }
     },
-    "mira-panel": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1795361694,
-        "narHash": "sha256-9Sze+qzOZXjQLoiV4f2h4PfHfER/s3RDkyJ6CfZpXoI=",
-        "owner": "yzx9",
-        "repo": "mira-panel",
-        "rev": "939290f7fefa0a7d0d847272704772e917c78468",
-        "type": "github"
-      },
-      "original": {
-        "owner": "yzx9",
-        "repo": "mira-panel",
-        "type": "github"
-      }
-    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -374,7 +354,6 @@
         "firefox-addons": "firefox-addons",
         "git-hooks": "git-hooks",
         "home-manager": "home-manager",
-        "mira-panel": "mira-panel",
         "nix-darwin": "nix-darwin",
         "nixos-raspberrypi": "nixos-raspberrypi",
         "nixpkgs": "nixpkgs",

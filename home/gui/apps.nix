@@ -30,6 +30,7 @@ lib.mkIf config.my.host.gui {
         # design
         # openscad # 3D parametric design
         # blender # 3D design
+        inkscape # SVG design, broken on darwin: #383860
       ]
       ++ lib.optionals isDarwin (
         let
@@ -73,9 +74,5 @@ lib.mkIf config.my.host.gui {
           (mkAppWithProxy "chatgpt" "ChatGPT")
         ]
       )
-      ++ lib.optionals (!isDarwin) [
-        # design
-        inkscape # SVG design, broken on darwin: #383860
-      ]
     );
 }
