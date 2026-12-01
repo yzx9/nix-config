@@ -64,7 +64,8 @@ deploy hostname:
       --no-reexec \
       --target-host {{hostname}} \
       --flake .#{{hostname}} \
-      --elevate=sudo
+      --elevate=sudo \
+      --ask-elevate-password
 
 ############################################################################
 #
