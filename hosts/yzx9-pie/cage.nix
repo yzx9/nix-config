@@ -11,7 +11,7 @@
 
       exec ${pkgs.firefox}/bin/firefox \
         --kiosk \
-        "http://10.6.141.235:15932"
+        "http://10.6.141.233:15932"
     '';
   };
 
