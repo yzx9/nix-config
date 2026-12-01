@@ -65,6 +65,6 @@ lib.mkMerge [
   })
 
   (lib.mkIf (isDarwin && config.programs.firefox.enable) {
-    programs.kitty.settings.open_url_with = "${config.programs.firefox.package}/Applications/Firefox.app/Contents/MacOS/firefox";
+    programs.kitty.settings.open_url_with = "${config.programs.firefox.finalPackage}/Applications/Firefox.app/Contents/MacOS/firefox";
   })
 ]
