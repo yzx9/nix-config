@@ -5,88 +5,41 @@
   ...
 }:
 
+let
+  genAttrsWithConstValue = keys: value: lib.genAttrs keys (lib.const value);
+
+  mkCommandHook = command: {
+    type = "command";
+    inherit command;
+  };
+
+  mkNotifyCmd =
+    msg:
+    if pkgs.stdenvNoCC.hostPlatform.isDarwin then
+      "${pkgs.terminal-notifier}/bin/terminal-notifier -title 'Claude Code' -message '${msg}' -activate 'net.kovidgoyal.kitty'"
+    else
+      "${lib.getBin pkgs.libnotify}/notify-send 'Claude Code' '${msg}'";
+in
 {
   # See: https://code.claude.com/docs/en/settings
   programs.claude-code = {
     settings = {
-      hooks =
-        let
-          # https://github.com/direnv/direnv/wiki/Claude-Code
-          direnvHook = pkgs.writeScript "direnv-hook" ''
-            # Writes direnv setup to CLAUDE_ENV_FILE, which is sourced before each Bash command.
-            # Also wraps cd so mid-command directory changes re-evaluate direnv.
+      hooks = {
+        # https://github.com/direnv/direnv/wiki/Claude-Code
+        SessionStart = [ { hooks = [ (mkCommandHook "${pkgs.runtimeShell} ${./direnvHook.sh}") ]; } ];
 
-            if [ -n "$CLAUDE_ENV_FILE" ]; then
-              cat >> "$CLAUDE_ENV_FILE" <<'DIRENV'
-            __claude_direnv_export() {
-              local output
-              local stderr_file
-              local exit_code
-              local shell
-
-              stderr_file="$(mktemp)"
-
-              if [ -n "''${ZSH_VERSION:-}" ]; then
-                shell=zsh
-              else
-                shell=bash
-              fi
-
-              output="$(direnv export "$shell" 2>"$stderr_file")"
-              exit_code=$?
-
-              if [ "$exit_code" -ne 0 ]; then
-                cat "$stderr_file" >&2
-                rm -f "$stderr_file"
-                return "$exit_code"
-              fi
-
-              rm -f "$stderr_file"
-              eval "$output"
-            }
-
-            __claude_direnv_export
-            cd() {
-              builtin cd "$@" && __claude_direnv_export
-            }
-            DIRENV
-            fi
-            exit 0
-          '';
-
-          mkCommandHook = command: {
-            type = "command";
-            inherit command;
-          };
-
-          mkNotifyCmd =
-            msg:
-            if pkgs.stdenvNoCC.hostPlatform.isDarwin then
-              "${pkgs.terminal-notifier}/bin/terminal-notifier -title 'Claude Code' -message '${msg}' -activate 'net.kovidgoyal.kitty'"
-            else
-              "${lib.getBin pkgs.libnotify}/notify-send 'Claude Code' '${msg}'";
-        in
-        {
-          SessionStart = [ { hooks = [ (mkCommandHook direnvHook) ]; } ];
-
-          # Stop: when Claude is ready for more input
-          # Notification: when Claude requests permissions or noop for 60s
-          Notification = lib.optionals config.my.host.gui [
-            {
-              matcher = "*";
-              hooks = [ (mkCommandHook (mkNotifyCmd "Claude Code is ready for more action!")) ];
-            }
-          ];
-        };
+        # Stop: when Claude is ready for more input
+        # Notification: when Claude requests permissions or noop for 60s
+        Notification = lib.optionals config.my.host.gui [
+          {
+            matcher = "*";
+            hooks = [ (mkCommandHook (mkNotifyCmd "Claude Code is ready for more action!")) ];
+          }
+        ];
+      };
 
       skillOverrides =
-        let
-          toKV = value: skills: lib.listToAttrs (lib.map (name: { inherit name value; }) skills);
-          mkNameOnly = toKV "name-only";
-          mkUserInvocableOnly = toKV "user-invocable-only";
-          mkOff = toKV "off";
-        in
-        mkNameOnly [
+        genAttrsWithConstValue [
           # gstack
           "codex"
           "gstack"
@@ -103,8 +56,8 @@
           # trigger context → it won't auto-fire). NOT user-invocable-only —
           # that hides grilling entirely and breaks grill-me's call to it.
           "grilling"
-        ]
-        // mkUserInvocableOnly [
+        ] "name-only"
+        // genAttrsWithConstValue [
           # gstack
           "autoplan"
           "browse"
@@ -128,8 +81,8 @@
           "ship"
           "spec"
           "make-pdf"
-        ]
-        // mkOff [
+        ] "user-invocable-only"
+        // genAttrsWithConstValue [
           # gstack - sprint
           "pair-agent"
           # gstack - power tools
@@ -155,7 +108,7 @@
           "open-gstack-browser"
           "scrape"
           "skillify"
-        ];
+        ] "off";
     };
 
     skills = import ../skills.nix { inherit pkgs; };
@@ -170,7 +123,7 @@
       pyright = {
         command = lib.getExe pkgs.pyright;
         args = [ "--stdio" ];
-        extensionToLanguage = lib.genAttrs [ ".py" ".pyi" ] (lib.const "python");
+        extensionToLanguage = genAttrsWithConstValue [ ".py" ".pyi" ] "python";
       };
 
       rust-analyzer = {
@@ -182,8 +135,8 @@
         command = lib.getExe pkgs.typescript-language-server;
         args = [ "--stdio" ];
         extensionToLanguage =
-          lib.genAttrs [ ".js" ".mjs" ".cjs" ] (lib.const "javascript")
-          // lib.genAttrs [ ".ts" ".tsx" ".mts" ".cts" ] (lib.const "typescript")
+          genAttrsWithConstValue [ ".js" ".mjs" ".cjs" ] "javascript"
+          // genAttrsWithConstValue [ ".ts" ".tsx" ".mts" ".cts" ] "typescript"
           // {
             ".tsx" = "typescriptreact";
             ".jsx" = "javascriptreact";
