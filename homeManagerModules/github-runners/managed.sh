@@ -17,6 +17,8 @@ if [[ $1 == remove ]]; then
   exit 0
 fi
 
+prepare_directories
+
 # Explicit short-lived tokens bootstrap persistent runners once. Check the
 # local identity before opening the file; replicas share it during enrollment.
 if [[ -n $token_file && $token_type == registration && $ephemeral == 0 ]] &&
@@ -24,7 +26,6 @@ if [[ -n $token_file && $token_type == registration && $ephemeral == 0 ]] &&
   exit 0
 fi
 
-prepare_directories
 args=("${configure_args[@]}" --work "$work")
 fingerprint=
 stamp="$RUNNER_ROOT/.registration-digest"

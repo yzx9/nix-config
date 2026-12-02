@@ -164,7 +164,13 @@ pkgs.runCommand "home-manager-github-runners-test" { nativeBuildInputs = [ pkgs.
     grep -Fx 'RestartForceExitStatus=2' "$unit"
     grep -q '^ExecStartPre=' "$unit"
     grep -Fx "Environment=\"RUNNER_ROOT=$root\"" "$unit"
-    grep -Fx "Environment=\"HOME=$root/home\"" "$unit"
+    case "$key" in
+      solo) work="${fixtureHome}/workspace" ;;
+      disposable) work="%t/github-runners/$key/_work" ;;
+      *) work="$root/_work" ;;
+    esac
+    grep -Fx "Environment=\"HOME=$work\"" "$unit"
+    grep -Fx "Environment=\"XDG_CACHE_HOME=$work/.cache\"" "$unit"
     grep -Fx 'Environment="https_proxy=http://proxy.example.org:8080"' "$unit"
     grep -Fx 'Environment="TEST_VALUE=use $HOME \"/x%%y\""' "$unit"
     ! grep -E '^ConditionFileNotEmpty=|^ExecCondition=' "$unit" || exit 1
@@ -195,10 +201,10 @@ pkgs.runCommand "home-manager-github-runners-test" { nativeBuildInputs = [ pkgs.
   rm "$base/registration-token"
   for i in 1 2; do
     root="$roots/group-$i"
-    touch "$root/home/keep" "$root/_work/keep"
+    touch "$root/_work/keep"
     "$TMPDIR/group-$i" configure
     test "$(stat -c %a "$root")" = 700
-    test -f "$root/home/keep"
+    test ! -e "$root/home"
     test -f "$root/_work/keep"
     test -s "$root/.runner"
     test ! -e "$root/.registration-digest"
@@ -219,6 +225,11 @@ pkgs.runCommand "home-manager-github-runners-test" { nativeBuildInputs = [ pkgs.
   scriptsInFixture ${setup "solo"} "$TMPDIR/solo"
   "$TMPDIR/solo" configure
   grep -Fx "$base/workspace" "$roots/solo/configure-args"
+  rmdir "$base/workspace"
+  rm "$base/registration-token"
+  "$TMPDIR/solo" configure
+  test -d "$base/workspace"
+  test "$(<"$roots/solo/calls")" = configure
 
   scriptsInFixture ${setup "file"} "$TMPDIR/file"
   printf 'ghp_fixture\n' > "$base/access-token"

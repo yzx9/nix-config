@@ -55,9 +55,11 @@ files absolute runtime paths, not Nix path literals or store files.
 - There are no `user`/`group` options or system privileges. The module does
   not enable lingering. `[Service]` settings in `serviceOverrides` apply to
   the user unit, not to a root-managed service.
-- Credentials, logs and job homes are private per instance under
-  `$XDG_STATE_HOME/github-runners/<instance>`. Persistent workspaces are not
-  wiped on start or unregister. Explicit `workDir` paths must be absolute,
+- Credentials and logs remain under `$XDG_STATE_HOME/github-runners/<instance>`.
+  As on NixOS, the service's `HOME` is the workspace itself; XDG cache, config,
+  data and state directories live inside it. Cleaning the workspace also clears
+  these directories. An existing `<instance>/home` is left untouched, not migrated.
+  Persistent workspaces are not wiped on start or unregister. Explicit `workDir` paths must be absolute,
   distinct, non-overlapping, and free of symlinks; use the defaults with
   replicas, or assign each explicit workspace to a separate named entry.
 - `extraEnvironment` is for non-secret variables (such as proxy settings);

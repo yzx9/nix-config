@@ -1,5 +1,6 @@
 # Offline stand-in for the packaged listener.
-test "$HOME" = "$RUNNER_ROOT/home"
+test -d "$HOME"
+test "$XDG_CACHE_HOME" = "$HOME/.cache"
 test "${https_proxy:-}" = http://proxy.example.org:8080
 test -r "$SSL_CERT_FILE"
 test "$TEST_VALUE" = "use \$HOME \"/x%y\""
@@ -12,6 +13,8 @@ case "$1" in
     shift
     test "$1" = --unattended
     test "$2" = --disableupdate
+    test "${@: -2:1}" = --work
+    test "${!#}" = "$HOME"
     case "${ACTIONS_RUNNER_INPUT_TOKEN:-}:${ACTIONS_RUNNER_INPUT_PAT:-}" in
       test-token: | app-registration: | :ghp_fixture | :github_pat_rotated) ;;
       wrong-token: | :ghp_invalid)

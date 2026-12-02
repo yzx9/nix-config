@@ -21,7 +21,7 @@ prepare_directories() {
   if [[ $explicit_work == 1 && $(realpath -m -- "$work") != "$work" ]]; then
     fail 'Explicit workDir must not contain symlinks.'
   fi
-  mkdir -p -- "$HOME" "$work"
+  mkdir -p -- "$RUNNER_ROOT" "$work"
 }
 
 found=0

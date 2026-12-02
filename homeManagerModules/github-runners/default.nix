@@ -62,7 +62,6 @@ let
     runner:
     let
       root = "${stateBase}/${runner.key}";
-      home = "${root}/home";
       runtime =
         if runner.ephemeral && runner.workDir == null then "github-runners/${runner.key}" else null;
     in
@@ -76,7 +75,6 @@ let
       // runner.extraEnvironment
       // {
         RUNNER_ROOT = root;
-        HOME = home;
         PATH = lib.makeBinPath (
           lib.unique (
             runner.extraPackages
@@ -90,12 +88,16 @@ let
             ++ [ (if config.nix.package == null then pkgs.nix else config.nix.package) ]
           )
         );
-        XDG_CACHE_HOME = "${home}/.cache";
-        XDG_CONFIG_HOME = "${home}/.config";
-        XDG_DATA_HOME = "${home}/.local/share";
-        XDG_STATE_HOME = "${home}/.local/state";
       };
     };
+
+  workspaceEnvironment = home: {
+    HOME = home;
+    XDG_CACHE_HOME = "${home}/.cache";
+    XDG_CONFIG_HOME = "${home}/.config";
+    XDG_DATA_HOME = "${home}/.local/share";
+    XDG_STATE_HOME = "${home}/.local/state";
+  };
 
   configureArgs =
     runner:
@@ -131,7 +133,13 @@ let
       # shellcheck disable=SC2016
       export ${lib.escapeShellArgs (assignments instance.environment)}
       listener=${lib.escapeShellArg instance.listener}
-      work=${lib.escapeShellArg instance.work}
+      work=${
+        if instance.runtime == null then
+          lib.escapeShellArg instance.work
+        else
+          ''"$RUNTIME_DIRECTORY/_work"''
+      }
+      export ${lib.concatStringsSep " " (assignments (workspaceEnvironment ''"$work"''))}
       explicit_work=${if runner.workDir == null then "0" else "1"}
       # A comma-delimited --labels value is a single argument.
       # shellcheck disable=SC2016,SC2054
@@ -152,9 +160,6 @@ let
           token_type=${lib.escapeShellArg runner.tokenType}
           store_dir=${lib.escapeShellArg builtins.storeDir}
           ephemeral=${if runner.ephemeral then "1" else "0"}
-          ${lib.optionalString ((layout runner).runtime != null) ''
-            work="$RUNTIME_DIRECTORY/_work"
-          ''}
           ${builtins.readFile ./common.sh}
           ${lib.optionalString (runner.githubApp != null) ''
             app_id=${toString runner.githubApp.id}
@@ -183,13 +188,16 @@ let
     let
       instance = layout runner;
       helper = registrationHook runner;
+      # systemd expands %t for runtime workspaces; configured paths are literal.
+      home =
+        if instance.runtime == null then escapeSpecifiers instance.work else "%t/${instance.runtime}/_work";
     in
     lib.nameValuePair "github-runner-${runner.key}" {
       Unit.Description = "GitHub Actions runner (${runner.key})";
       Install.WantedBy = [ "default.target" ];
       Service = {
-        Environment = map (value: builtins.toJSON (escapeSpecifiers value)) (
-          assignments instance.environment
+        Environment = map builtins.toJSON (
+          map escapeSpecifiers (assignments instance.environment) ++ assignments (workspaceEnvironment home)
         );
         ExecStart = command [
           instance.listener
