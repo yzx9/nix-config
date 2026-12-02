@@ -38,9 +38,6 @@ in
       macos_show_window_title_in = "window";
       macos_option_as_alt = true;
       macos_quit_when_last_window_closed = true;
-    }
-    // lib.optionalAttrs (isDarwin && config.programs.firefox.enable) {
-      open_url_with = "${config.programs.firefox.finalPackage}/Applications/Firefox.app/Contents/MacOS/firefox";
     };
   };
 

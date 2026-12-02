@@ -75,7 +75,6 @@ in
         # Add-ons recommendations
         "extensions.getAddons.showPane" = false;
         "extensions.htmlaboutaddons.recommendations.enabled" = false;
-
       }
       // (lib.optionalAttrs pkgs.stdenvNoCC.hostPlatform.isLinux {
         # XDG Portal
