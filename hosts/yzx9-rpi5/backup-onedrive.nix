@@ -16,8 +16,6 @@
 }:
 
 let
-  cfg = config.my.backup.onedrive;
-
   inherit (config.services) freshrss trilium-server;
 
   # Deliberately plain runtime paths: secrets must never enter the Nix store,
@@ -72,57 +70,51 @@ let
   '';
 in
 {
-  options.my.backup.onedrive.enable =
-    lib.mkEnableOption "off-site restic backup to OneDrive via rclone";
+  # No secrets are committed
+  systemd.tmpfiles.rules = [ "d ${stateDir} 0700 root root -" ];
 
-  config = lib.mkIf cfg.enable {
-    # No secrets are committed: both files are provisioned manually (see
-    # ./backup.md) before this module is enabled.
-    systemd.tmpfiles.rules = [ "d ${stateDir} 0700 root root -" ];
+  services.restic.backups.onedrive = {
+    repository = "rclone:onedrive:Backups/yzx9-rpi5/restic";
+    inherit passwordFile rcloneConfigFile;
 
-    services.restic.backups.onedrive = {
-      repository = "rclone:onedrive:Backups/yzx9-rpi5/restic";
-      inherit passwordFile rcloneConfigFile;
+    package = resticWithExportLock;
+    user = "root";
 
-      package = resticWithExportLock;
-      user = "root";
+    paths = [
+      freshrss.dataDir
+      "${trilium-server.dataDir}/backup"
+    ];
+    exclude = [
+      # Parity with the Borg job: rely on the consistent export above
+      # instead of the live SQLite file.
+      "${freshrss.dataDir}/cache"
+      "${freshrss.dataDir}/users/*/db.sqlite"
+    ];
 
-      paths = [
-        freshrss.dataDir
-        "${trilium-server.dataDir}/backup"
-      ];
-      exclude = [
-        # Parity with the Borg job: rely on the consistent export above
-        # instead of the live SQLite file.
-        "${freshrss.dataDir}/cache"
-        "${freshrss.dataDir}/users/*/db.sqlite"
-      ];
+    # Bring-up is manual: no repo init, no forget/prune, no check from this
+    # unit. Retention is added later and deliberately (see ./backup.md).
+    initialize = false;
+    pruneOpts = [ ];
+    runCheck = false;
+    createWrapper = false;
 
-      # Bring-up is manual: no repo init, no forget/prune, no check from this
-      # unit. Retention is added later and deliberately (see ./backup.md).
-      initialize = false;
-      pruneOpts = [ ];
-      runCheck = false;
-      createWrapper = false;
-
-      timerConfig = {
-        # Host timezone (Asia/Shanghai); staggered after the Borg job.
-        OnCalendar = "*-*-* 02:00:00";
-        RandomizedDelaySec = "15m";
-        Persistent = true;
-      };
+    timerConfig = {
+      # Host timezone (Asia/Shanghai); staggered after the Borg job.
+      OnCalendar = "*-*-* 02:00:00";
+      RandomizedDelaySec = "15m";
+      Persistent = true;
     };
+  };
 
-    systemd.services."restic-backups-onedrive" = {
-      # Skip quietly (not fail) while credentials are not provisioned yet.
-      unitConfig.ConditionPathExists = [
-        passwordFile
-        rcloneConfigFile
-      ];
-      serviceConfig = {
-        TimeoutStartSec = cloudJobTimeout; # Type=oneshot: bounds the run
-        TimeoutStopSec = "60s"; # KillMode stays control-group: kill the whole job
-      };
+  systemd.services."restic-backups-onedrive" = {
+    # Skip quietly (not fail) while credentials are not provisioned yet.
+    unitConfig.ConditionPathExists = [
+      passwordFile
+      rcloneConfigFile
+    ];
+    serviceConfig = {
+      TimeoutStartSec = cloudJobTimeout; # Type=oneshot: bounds the run
+      TimeoutStopSec = "60s"; # KillMode stays control-group: kill the whole job
     };
   };
 }
