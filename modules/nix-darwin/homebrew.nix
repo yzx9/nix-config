@@ -57,7 +57,6 @@ in
       ]
       ++ lib.optionals (gui && daily) [
         # productivity
-        "chatgpt"
         "eudic" # dictionary
         "microsoft-excel"
         "microsoft-word"

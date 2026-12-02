@@ -70,8 +70,11 @@ lib.mkIf config.my.host.gui {
         [
           yzx9.vaa3d-x # only support darwin now
 
-          # installed via brew, add a wrapper to set the proxy for it
-          (mkAppWithProxy "chatgpt" "ChatGPT")
+          # Expose the bundle, but not bin/ChatGPT (collides with our launcher on macOS).
+          (pkgs.linkFarm "chatgpt-applications" {
+            "Applications/ChatGPT.app" = "${pkgs.chatgpt}/Applications/ChatGPT.app";
+          })
+          (mkAppWithProxy "chatgpt" "${pkgs.chatgpt}/Applications/ChatGPT.app")
         ]
       )
     );
