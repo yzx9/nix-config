@@ -10,10 +10,7 @@ let
 
   hasProxy = config.my.proxy.httpPublic != null;
 
-  # One generated `settings.json` per provider: the profile `env`.
-  # Deep-merged with the HM-managed user settings, so
-  # permissions/sandbox/hooks/etc. are preserved.
-  settings = pkgs.writeText "claude-code-settings.json" (
+  providerSettings = pkgs.writeText "claude-code-settings.json" (
     builtins.toJSON {
       env = {
         # All model traffic goes through the local claude-code-proxy
@@ -22,6 +19,7 @@ let
       };
     }
   );
+  providerSettingsFile = "claude-code/provider-settings.json";
 
   # Claude Code wrapper: runs with the HM-managed settings below (the local
   # claude-code-proxy, which needs no client credential — hence the literal
@@ -49,7 +47,7 @@ let
         --allow ZOTERO_LIBRARY_ID \
         -- \
         "${lib.getExe pkgs.claude-code}" "$@" \
-        --settings "${toString settings}"
+        --settings ${lib.escapeShellArg "${config.xdg.configHome}/${providerSettingsFile}"}
     '';
   };
 
@@ -93,8 +91,13 @@ let
   ];
 in
 {
-  home.shellAliases = lib.optionalAttrs config.my.host.dev.ai.enable {
+  home.shellAliases = lib.optionalAttrs config.programs.claude-code.enable {
     _claude = "${lib.getExe pkgs.claude-code}";
+  };
+
+  # A daemon may reuse --settings after its original store path has been collected.
+  xdg.configFile.${providerSettingsFile} = lib.mkIf config.programs.claude-code.enable {
+    source = providerSettings;
   };
 
   programs.claude-code = {
