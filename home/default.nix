@@ -7,7 +7,6 @@
     ../modules/_shared/options.nix
 
     ./ai
-    ./gui
 
     ./apps.nix
     ./atuin.nix
@@ -15,12 +14,17 @@
     ./bat.nix
     ./btop.nix
     ./delta.nix
+    ./firefox.nix
+    ./fonts.nix
     ./fzf.nix
     ./gh.nix
     ./git.nix
+    ./google-chrome.nix
     ./gopass.nix
     ./gpg.nix
     ./gradle.nix
+    ./gtk.nix
+    ./kitty.nix
     ./lazygit.nix
     ./nvim.nix
     ./sccache.nix

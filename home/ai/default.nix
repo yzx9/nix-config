@@ -10,6 +10,7 @@ let
 in
 {
   imports = [
+    ./chatgpt.nix
     ./claude-code
     ./claude-code-proxy.nix
     ./codex.nix
