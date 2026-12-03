@@ -38,5 +38,10 @@ inputs.self.lib.mkNixosConfiguration {
 
     # enable binfmt QEMU
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+
+    # used by codex remote control
+    systemd.tmpfiles.rules = [
+      "L /bin/cat - - - - /run/current-system/sw/bin/cat"
+    ];
   };
 }
