@@ -1,6 +1,7 @@
 {
   imports = [
     ./apps.nix
+    ./chatgpt.nix
     ./firefox.nix
     ./fonts.nix
     ./google-chrome.nix
