@@ -4,7 +4,6 @@ let
   inherit (nixpkgs) lib;
 
   overlays = {
-    aim = import ./aim.nix inputs;
     nur = import ./nur.nix inputs;
     packages = import ./packages.nix inputs;
 

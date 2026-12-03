@@ -9,7 +9,6 @@
     ./ai
     ./gui
 
-    ./aim.nix
     ./apps.nix
     ./atuin.nix
     ./base.nix

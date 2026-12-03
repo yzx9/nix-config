@@ -2,7 +2,6 @@
   self,
   nixpkgs,
   agenix,
-  aim,
   ...
 }:
 
@@ -38,5 +37,4 @@ in
 // {
   # External packages
   agenix = agenix.packages.${system}.default;
-  aim = aim.packages.${system}.aim;
 }

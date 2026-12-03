@@ -20,29 +20,6 @@
         "type": "github"
       }
     },
-    "aim": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "systems": [
-          "systems"
-        ]
-      },
-      "locked": {
-        "lastModified": 1794878287,
-        "narHash": "sha256-MwCsFIvUlxP2nNjnpUm+xHaI0eGhLz+wglrVGpTm+Zg=",
-        "owner": "yzx9",
-        "repo": "aim",
-        "rev": "c5ae54bee0d92b94906fa9a61c8c2d96c7056ad9",
-        "type": "github"
-      },
-      "original": {
-        "owner": "yzx9",
-        "repo": "aim",
-        "type": "github"
-      }
-    },
     "argononed": {
       "flake": false,
       "locked": {
@@ -349,7 +326,6 @@
     "root": {
       "inputs": {
         "agenix": "agenix",
-        "aim": "aim",
         "claude-code-proxy": "claude-code-proxy",
         "firefox-addons": "firefox-addons",
         "git-hooks": "git-hooks",

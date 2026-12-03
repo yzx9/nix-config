@@ -71,15 +71,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Analyze. Interact. Manage Your Time, with calendar support
-    aim = {
-      url = "github:yzx9/aim";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        systems.follows = "systems";
-      };
-    };
-
     # Local Anthropic-compatible proxy backed by ChatGPT/Codex subscription
     claude-code-proxy = {
       url = "github:raine/claude-code-proxy";
