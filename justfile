@@ -76,31 +76,35 @@ deploy hostname:
 # Boot the system with the latest configuration (requires sudo)
 [linux]
 [group('os')]
-boot:
-  sudo nixos-rebuild boot --flake .
+boot $host="": _require-nixos
+  sudo nixos-rebuild boot --flake ".${host:+#$host}"
 
 # Switch NixOS (requires sudo) or standalone Home Manager to the latest configuration
 [linux]
 [group('os')]
-switch hostname="":
-  host={{quote(hostname)}}; \
-  if [ -r /etc/os-release ] && (ID=; . /etc/os-release && [ "$ID" = nixos ]); then \
-    sudo nixos-rebuild switch --flake ".${host:+#$host}"; \
+[script]
+switch $host="":
+  if [ -e /etc/NIXOS ]; then
+    sudo nixos-rebuild switch --flake ".${host:+#$host}"
   else \
-    home-manager switch --flake ".#${host:-$(hostname)}"; \
+    home-manager switch --flake ".#${host:-$(hostname)}"
   fi
 
 # Switch the system to the latest configuration (requires sudo) with verbose output and show trace on error
 [linux]
 [group('os')]
-switch-dev:
-  sudo nixos-rebuild switch --show-trace --verbose --flake .
+switch-dev $host="": _require-nixos
+  sudo nixos-rebuild switch --show-trace --verbose --flake ".${host:+#$host}"
 
 # Rollback to the previous configuration (requires sudo)
 [linux]
 [group('os')]
-rollback:
+rollback: _require-nixos
   sudo nixos-rebuild switch --rollback
+
+# Require NixOS
+_require-nixos:
+  @test -e /etc/NIXOS || { echo "Error: NixOS is required." >&2; exit 1; }
 
 ############################################################################
 #
