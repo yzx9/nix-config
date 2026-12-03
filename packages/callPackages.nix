@@ -19,8 +19,6 @@ in
   nixvim = nixvim';
   nixvim-lsp = nixvim'.extend { lsp.enable = true; };
 
-  pmp-library = pkgs.callPackage ./pmp-library { };
-
   signoz = pkgs.callPackage ./signoz { };
 
   signoz-otel-collector = pkgs.callPackage ./signoz-otel-collector { };
