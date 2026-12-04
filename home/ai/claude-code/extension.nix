@@ -127,7 +127,7 @@ in
       };
 
       rust-analyzer = {
-        command = "rust-analyzer";
+        command = lib.getExe pkgs.rust-analyzer;
         extensionToLanguage.".rs" = "rust";
       };
 
