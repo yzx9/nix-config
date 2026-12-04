@@ -43,11 +43,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795259170,
-        "narHash": "sha256-7jOWEMFIqMLgarI234lG7h5gVAegbdEejHOYqYd/CbU=",
+        "lastModified": 1796369973,
+        "narHash": "sha256-apLExQ75+zapBZ9BOETix2azG/Cu6liqv3KgFAudgqs=",
         "owner": "raine",
         "repo": "claude-code-proxy",
-        "rev": "436851f940ceb9cfa47972b95e3b7b0115a94d39",
+        "rev": "046723196dc7fc9a5cef8b45de8fb34400c37c93",
         "type": "github"
       },
       "original": {
