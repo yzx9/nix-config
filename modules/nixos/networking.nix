@@ -12,11 +12,11 @@ lib.mkMerge [
   })
 
   (lib.mkIf config.my.proxy.selfHost.enable {
-    age.secrets.xray.file = ../../secrets/xray.json.age;
+    age.secrets."xray.json".file = ../../secrets/xray.json.age;
 
     services.xray = {
       enable = true;
-      settingsFile = config.age.secrets.xray.path;
+      settingsFile = config.age.secrets."xray.json".path;
     };
 
     networking.firewall.allowedTCPPorts = lib.optionals config.my.proxy.selfHost.public [
@@ -24,7 +24,7 @@ lib.mkMerge [
     ];
 
     systemd.services.xray.restartTriggers = [
-      "${config.age.secrets.xray.file}"
+      "${config.age.secrets."xray.json".file}"
     ];
   })
 ]
