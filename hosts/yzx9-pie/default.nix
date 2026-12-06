@@ -10,7 +10,10 @@ inputs.self.lib.mkNixosRpiConfiguration {
     system = "aarch64-linux";
     user = user_yzx9;
 
-    tailscale.enable = true;
+    tailscale = {
+      enable = true;
+      useProxy = true;
+    };
   };
 
   host = {

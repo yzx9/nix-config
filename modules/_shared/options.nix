@@ -151,7 +151,10 @@ in
       };
     };
 
-    tailscale.enable = lib.mkEnableOption "Tailscale networking";
+    tailscale = {
+      enable = lib.mkEnableOption "Tailscale networking";
+      useProxy = lib.mkEnableOption "using my.proxy.http for the Tailscale daemon";
+    };
 
     nvidia = {
       enable = lib.mkEnableOption "NVIDIA driver";
@@ -166,5 +169,10 @@ in
       enable = lib.mkEnableOption "docker";
       rootless = mkEnabledOption "rootless";
     };
+  };
+
+  config.assertions = lib.optional (config.my.tailscale.enable && config.my.tailscale.useProxy) {
+    assertion = config.my.proxy.http != null;
+    message = "my.tailscale.useProxy requires my.proxy.http to be set.";
   };
 }
