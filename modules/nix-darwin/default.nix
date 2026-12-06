@@ -16,5 +16,6 @@
     ./networking.nix
     ./nix.nix
     ./system.nix
+    ./tailscale.nix
   ];
 }

@@ -21,6 +21,7 @@ inputs.self.lib.mkDarwinConfiguration {
       enable = true;
       public = true;
     };
+    tailscale.enable = true;
     docker.enable = true;
   };
 

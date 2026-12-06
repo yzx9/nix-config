@@ -151,6 +151,8 @@ in
       };
     };
 
+    tailscale.enable = lib.mkEnableOption "Tailscale networking";
+
     nvidia = {
       enable = lib.mkEnableOption "NVIDIA driver";
       package = lib.mkOption {

@@ -16,5 +16,6 @@
     ./networking.nix
     ./nvidia.nix
     ./system.nix
+    ./tailscale.nix
   ];
 }

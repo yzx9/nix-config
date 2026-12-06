@@ -14,6 +14,7 @@ inputs.self.lib.mkNixosRpiConfiguration {
       enable = true;
       public = true;
     };
+    tailscale.enable = true;
   };
 
   host = {

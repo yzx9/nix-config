@@ -17,6 +17,7 @@ inputs.self.lib.mkNixosConfiguration {
     };
 
     proxy.selfHost.enable = true;
+    tailscale.enable = true;
     nvidia.enable = true;
     docker = {
       enable = true;
