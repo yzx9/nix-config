@@ -6,6 +6,25 @@ let
 
   hasProxy = config.my.proxy.socks5Port != null;
   proxyCommand = lib.mkIf hasProxy "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
+
+  concatKnownHostsWithSuffix =
+    hosts:
+    lib.concatStringsSep " " (
+      lib.concatMap (host: [
+        "${host}"
+        "${host}-lan"
+        "${host}-frp"
+      ]) hosts
+    );
+
+  genKnownHostSettings = hosts: user: {
+    "${concatKnownHostsWithSuffix hosts}" = {
+      inherit user;
+      forwardAgent = "yes";
+      identityFile = "~/.ssh/id_auth";
+      identitiesOnly = "yes";
+    };
+  };
 in
 {
   age.secrets = {
@@ -55,6 +74,8 @@ in
         proxyCommand = proxyCommand;
         TCPKeepAlive = "yes";
       };
-    };
+    }
+    // genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" ] "yzx9"
+    // genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx";
   };
 }
