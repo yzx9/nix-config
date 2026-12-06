@@ -4,7 +4,6 @@ let
   inherit (config.my.user) git;
 
   ssh = "${config.home.homeDirectory}/.ssh/";
-  toSshPath = lib.removePrefix ssh;
 in
 lib.mkMerge [
   {
@@ -76,6 +75,6 @@ lib.mkMerge [
 
     home.file.".ssh/id_github.pub".source = ../secrets/id-github.pub;
 
-    programs.ssh.settings."github.com".identityFile = toSshPath config.age.secrets.id-github.path;
+    programs.ssh.settings."github.com".identityFile = config.age.secrets.id-github.path;
   })
 ]
