@@ -8,22 +8,19 @@ let
   proxyCommand = lib.mkIf hasProxy "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
 in
 {
-  age.secrets = lib.mkMerge [
-    {
-      ssh-config = {
-        file = ../secrets/ssh-config.age;
-        path = "${ssh}config-agenix";
-      };
-    }
-
-    (lib.mkIf config.my.host.trusted {
-      id-auth = {
-        file = ../secrets/id-auth.age;
-        path = "${ssh}id_auth";
-        mode = "400";
-      };
-    })
-  ];
+  age.secrets = {
+    ssh-config = {
+      file = ../secrets/ssh-config.age;
+      path = "${ssh}config-agenix";
+    };
+  }
+  // lib.optionalAttrs config.my.host.trusted {
+    id-auth = {
+      file = ../secrets/id-auth.age;
+      path = "${ssh}id_auth";
+      mode = "400";
+    };
+  };
 
   home.file.".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
 
