@@ -172,7 +172,7 @@ in
   };
 
   config.assertions = lib.optional (config.my.tailscale.enable && config.my.tailscale.useProxy) {
-    assertion = config.my.proxy.http != null;
-    message = "my.tailscale.useProxy requires my.proxy.http to be set.";
+    assertion = config.my.proxy.http != null || config.my.proxy.httpPublic != null;
+    message = "my.tailscale.useProxy requires my.proxy.{http, httpPublic} to be set.";
   };
 }
