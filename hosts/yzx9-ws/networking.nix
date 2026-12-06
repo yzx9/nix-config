@@ -2,14 +2,8 @@
 
 let
   inherit (import ../_shared.nix) mkNetworkingLab;
-
   labSegment = "10.6.141.0/24";
-  portsFromLab = [
-    15290
-    15932
-    30202
-  ];
-  joinPorts = ports: lib.join "," (lib.map lib.toString ports);
+  publishedLabPort = 15290;
 in
 {
   networking = lib.mkMerge [
@@ -17,19 +11,32 @@ in
 
     {
       firewall = {
-        extraCommands = ''
-          ip46tables -N nixos-extra 2>/dev/null || true
-          ip46tables -C INPUT -j nixos-extra 2>/dev/null || ip46tables -A INPUT -j nixos-extra
-          ip46tables -F nixos-extra
-
-          # IPv4: allow HTTP, HTTPS, common development ports from lab
-          iptables -A nixos-extra -s ${labSegment} -p tcp -m multiport --dports ${joinPorts portsFromLab} -j ACCEPT;
+        extraInputRules = ''
+          ip saddr ${labSegment} tcp dport { ${toString publishedLabPort}, 15932, 30202 } accept
         '';
 
-        extraStopCommands = ''
-          ip46tables -D INPUT -j nixos-extra 2>/dev/null || true
-          ip46tables -F nixos-extra 2>/dev/null || true
-          ip46tables -X nixos-extra 2>/dev/null || true
+        # Let Docker filter bridge traffic without turning ws into a router
+        # between unrelated interfaces. NixOS already accepts DNAT and replies.
+        filterForward = true;
+        extraForwardRules = ''
+          iifname "docker0" accept
+          iifname "br-*" accept
+        '';
+      };
+
+      # Check the published host port before Docker rewrites it to the container
+      # port. This also protects the IPv6 userland proxy (which goes via INPUT).
+      nftables.tables.lab-published = {
+        family = "inet";
+        content = ''
+          chain prerouting {
+            type filter hook prerouting priority dstnat - 1; policy accept;
+            iifname != "lo" fib daddr type local tcp dport ${toString publishedLabPort} jump lab_only
+          }
+          chain lab_only {
+            ip saddr ${labSegment} return
+            drop
+          }
         '';
       };
     }

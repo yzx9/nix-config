@@ -83,12 +83,9 @@ in
     };
   };
 
-  # Allow containers to reach the host's Xray instance
-  networking.firewall.extraCommands = ''
-    iptables -N docker-to-proxy 2>/dev/null || true
-    iptables -C INPUT -j docker-to-proxy 2>/dev/null || iptables -I INPUT 1 -j docker-to-proxy
-    iptables -F docker-to-proxy
-    iptables -A docker-to-proxy -s 172.16.0.0/12 -p tcp --dport ${toString config.my.proxy.selfHost.httpPublicPort} -j ACCEPT
+  # Containers on docker0 and Compose bridges use the host's public xray inbound.
+  networking.firewall.extraInputRules = ''
+    ip saddr 172.16.0.0/12 tcp dport ${toString config.my.proxy.selfHost.httpPublicPort} accept
   '';
 
   # The runner's unit runs with ProtectSystem=strict: the whole filesystem

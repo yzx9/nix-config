@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.my.docker;
@@ -12,8 +17,9 @@ lib.mkIf cfg.enable {
   virtualisation.docker = {
     enable = true;
 
-    daemon.settings = lib.mkIf config.my.proxy.selfHost.enable {
-      "proxies" = proxySettings;
+    daemon.settings = {
+      firewall-backend = "nftables";
+      proxies = lib.mkIf config.my.proxy.selfHost.enable proxySettings;
     };
 
     rootless = {
@@ -22,6 +28,11 @@ lib.mkIf cfg.enable {
       daemon.settings = proxySettings;
     };
   };
+
+  # Unlike the iptables backend, dockerd needs nft on its service PATH and
+  # expects the host to enable forwarding before it creates the default bridge.
+  systemd.services.docker.path = [ pkgs.nftables ];
+  boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
   # WARN: Beware that the docker group membership is effectively equivalent to being root!
   users.extraGroups.docker.members = lib.mkIf (!cfg.rootless) [ config.my.user.name ];
