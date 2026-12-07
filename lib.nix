@@ -33,8 +33,7 @@ let
       ];
     };
   };
-in
-{
+
   mkNixosConfiguration = cfg: {
     nixosConfigurations."${cfg.config.my.hostname}" = nixpkgs.lib.nixosSystem {
       inherit (cfg.config.my) system;
@@ -42,6 +41,29 @@ in
       modules = (mkModules cfg) ++ [ ./modules/nixos ];
     };
   };
+in
+{
+  inherit mkNixosConfiguration;
+
+  mkNixosNanopiR6sConfiguration =
+    cfg:
+    let
+      inherit (cfg.config.my) hostname;
+      host = mkNixosConfiguration (
+        cfg
+        // {
+          host.imports = [
+            ./modules/nixos/nanopi-r6s
+            (cfg.host or { })
+          ];
+        }
+      );
+      inherit (host.nixosConfigurations.${hostname}) config pkgs lib;
+    in
+    host
+    // {
+      images.${hostname} = import ./modules/nixos/nanopi-r6s/image.nix { inherit config pkgs lib; };
+    };
 
   mkNixosRpiConfiguration =
     cfg:

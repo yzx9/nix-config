@@ -60,6 +60,23 @@ in
         serverAliveCountMax = 3;
       };
 
+      "yzx9-r6s" = {
+        hostname = "10.6.141.236";
+        # PIE can return to the same IP; pin the two host keys independently.
+        hostKeyAlias = "yzx9-r6s";
+        user = "yzx9";
+        identityFile = "~/.ssh/id_auth";
+        identitiesOnly = "yes";
+      };
+
+      "cvcd-router0" = {
+        hostname = "10.6.141.254";
+        hostKeyAlias = "cvcd-router0";
+        user = "yzx9";
+        identityFile = "~/.ssh/id_auth";
+        identitiesOnly = "yes";
+      };
+
       "github.com" = {
         hostname = "github.com";
         user = "git";

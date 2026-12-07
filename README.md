@@ -17,7 +17,8 @@ nix build .#PACKAGE
 General way:
 
 1. Add the host configuration to `hosts/$(hostname)/default.nix`, modify `home.nix` and `host.nix` as needed.
-2. Generate the host keys, add the public key to `secrets/secrets.nix`, and re-encrypt the secrets using `agenix -r`.
+2. If the host needs agenix secrets, register the appropriate system or user **public** key in
+   `secrets/agenix-rules.nix` and re-encrypt the affected secrets.
 3. Add the new host configuration to `hosts/default.nix`.
 4. Deploy the configuration to your host.
    - If you're adding a new host with a standalone Home Manager setup, using `nix develop` might be helpful.
@@ -50,6 +51,62 @@ zstdcat sd.img.zst | sudo dd of=/dev/rdiskN bs=100m
 The image contains the full `aarch64-linux` system and uses the `FIRMWARE` and `NIXOS_SD` partition labels expected by
 `hardware-configuration.nix`. The root partition expands on first boot. The image does not include agenix identity keys;
 provision the matching private keys on the Pi before starting services that need those secrets.
+
+### NanoPi R6S: Flash a clean eMMC image
+
+This is an **installed NixOS disk image**, not an installer ISO. Build on an `aarch64-linux` machine with KVM
+(or a configured ARM Linux remote builder). Building needs neither an attached R6S nor a USB loader.
+
+```sh
+export r6s_host=cvcd-router0  # or yzx9-r6s; select the board you intend to flash
+nix build -L ".#images.$r6s_host"
+(cd result/sd-image && sha256sum -c SHA256SUMS && zstd -t "$r6s_host.img.zst")
+```
+
+The image includes [R6S EDK2 v1.1](https://github.com/edk2-porting/edk2-rk3588/releases/tag/v1.1), systemd-boot, and
+the same system as `nixosConfigurations.<host>`, but no private agenix identity keys. Provision those separately for
+services that need secrets. The Rockchip loader data starts before the unformatted `uboot` partition (1–9 MiB); the
+FAT EFI system partition follows it, then the ext4 root. On boot NixOS grows **both** the last partition and ext4 to
+use the available eMMC space. Rebuilding NixOS later does not rewrite the firmware.
+
+**Flashing replaces the entire target disk.** Back up the eMMC first. From a separate Linux SD system on the R6S,
+verify that `/` is on the SD card and identify and unmount the eMMC before writing the decompressed image to the whole
+eMMC.
+
+<details>
+<summary>Alternative: flash over USB in Maskrom mode (Linux)</summary>
+
+1. **Prepare the files on the Linux workstation.** From the checkout where you built and verified the image above, open
+   a shell with the flashing tools and decompress the image into a writable directory.
+
+   ```sh
+   nix-shell -p rkdeveloptool zstd
+   zstd -d "result/sd-image/$r6s_host.img.zst" -o "./$r6s_host.img"
+   ```
+
+2. **Enter Maskrom and identify the board.** Power off the R6S and remove its microSD card and any USB devices. Hold
+   **MASK** while applying USB-C power. Once the status LED has been on for at least three seconds, release **MASK**.
+   Connect the workstation with a USB-A to USB-A data cable using the port shown in
+   [FriendlyELEC's R6S wiring photo](https://wiki.friendlyelec.com/wiki/index.php/NanoPi_R6S#Enter_Maskrom_Mode_to_Erase_the_Storage_Device).
+   Run `sudo rkdeveloptool ld`. Continue only if it lists exactly one device with `Vid=0x2207,Pid=0x350b` and `Maskrom`.
+
+3. **Check the eMMC before writing.** Load FriendlyELEC's [RK3588 loader](https://downloads.friendlyelec.com/tools/rk3588/MiniLoaderAll.bin)
+   into RAM, then check that the reported flash capacity matches the target board. The loader is not written to eMMC.
+
+   ```sh
+   curl -fL https://downloads.friendlyelec.com/tools/rk3588/MiniLoaderAll.bin -o ./MiniLoaderAll.bin
+   sudo rkdeveloptool db ./MiniLoaderAll.bin && sudo rkdeveloptool rfi
+   ```
+
+4. **Write the raw image and reboot.** `wl 0` overwrites the eMMC starting at sector zero. Use the decompressed
+   `.img`, not the `.zst` or the loader; EDK2 is already in the image. Keep power and USB connected until the write
+   reaches 100% and the reset reports `Reset Device OK.` Then disconnect the data cable and leave USB-C power on.
+
+   ```sh
+   sudo rkdeveloptool wl 0 "./$r6s_host.img" && sudo rkdeveloptool rd
+   ```
+
+</details>
 
 ## Known issues
 
