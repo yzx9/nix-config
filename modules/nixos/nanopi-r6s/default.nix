@@ -1,11 +1,14 @@
 # Base system on both NanoPi R6S boards, including the already-flashed eMMC.
 {
   config,
-  lib,
   pkgs,
+  lib,
   ...
 }:
+
 {
+  imports = [ ./user_button.nix ];
+
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = false;
   # Use the Mainline DT supplied and fixed up by the board's EDK2.
