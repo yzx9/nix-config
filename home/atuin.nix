@@ -5,7 +5,7 @@
   ...
 }:
 
-{
+lib.mkIf config.my.host.personal {
   age.secrets = {
     "atuin-sync-address".file = ../secrets/atuin-sync-address.age;
 

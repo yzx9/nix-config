@@ -36,7 +36,7 @@ in
 {
   programs.codex = {
     enable = config.my.host.dev.ai.enable;
-    package = codex';
+    package = if config.my.host.personal then codex' else pkgs.codex;
     inherit skills;
 
     mutableSettings = true;

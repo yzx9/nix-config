@@ -49,6 +49,8 @@ in
     };
 
     host = {
+      personal = mkEnabledOption "personal identities, private host mappings and account data";
+
       trusted = lib.mkEnableOption "trusted host, allowing secrets to be installed";
 
       daily = lib.mkEnableOption "for daily use, including coding, will install many applications";
@@ -171,8 +173,13 @@ in
     };
   };
 
-  config.assertions = lib.optional (config.my.tailscale.enable && config.my.tailscale.useProxy) {
-    assertion = config.my.proxy.http != null || config.my.proxy.httpPublic != null;
-    message = "my.tailscale.useProxy requires my.proxy.{http, httpPublic} to be set.";
-  };
+  config.assertions =
+    lib.optional config.my.host.trusted {
+      assertion = config.my.host.personal;
+      message = "my.host.trusted requires my.host.personal to be true.";
+    }
+    ++ lib.optional (config.my.tailscale.enable && config.my.tailscale.useProxy) {
+      assertion = config.my.proxy.http != null || config.my.proxy.httpPublic != null;
+      message = "my.tailscale.useProxy requires my.proxy.{http, httpPublic} to be set.";
+    };
 }

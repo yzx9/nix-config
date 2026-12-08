@@ -107,6 +107,7 @@
       # this is the one place that covers every entry point. Run via
       # `just test` or the CI `evaluate` job.
       evalTests = {
+        personal = import ./tests/personal.nix hosts.nixosConfigurations;
         nixos = nixpkgs.lib.mapAttrs (
           _: c: c.config.system.build.toplevel.drvPath
         ) hosts.nixosConfigurations;

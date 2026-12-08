@@ -32,23 +32,24 @@ let
     name = "claude";
     passthru.version = pkgs.claude-code.version;
 
-    runtimeInputs = [
-      pkgs.yzx9.with-secrets
-    ];
+    runtimeInputs = lib.optional config.my.host.personal pkgs.yzx9.with-secrets;
 
     runtimeEnv = lib.optionalAttrs hasProxy {
       HTTPS_PROXY = config.my.proxy.httpPublic;
     };
 
-    text = ''
-      with-secrets "${config.age.secrets."llm-api-keys".path}" \
-        --allow TAVILY_API_KEY \
-        --allow ZOTERO_API_KEY \
-        --allow ZOTERO_LIBRARY_ID \
-        -- \
+    text =
+      lib.optionalString config.my.host.personal ''
+        with-secrets "${config.age.secrets."llm-api-keys".path}" \
+          --allow TAVILY_API_KEY \
+          --allow ZOTERO_API_KEY \
+          --allow ZOTERO_LIBRARY_ID \
+          -- \
+      ''
+      + ''
         "${lib.getExe pkgs.claude-code}" "$@" \
-        --settings ${lib.escapeShellArg "${config.xdg.configHome}/${providerSettingsFile}"}
-    '';
+          --settings ${lib.escapeShellArg "${config.xdg.configHome}/${providerSettingsFile}"}
+      '';
   };
 
   defaultModel = "gpt-6.2-astra[1m]";

@@ -37,7 +37,8 @@ let
 in
 {
   programs.claude-code-proxy = {
-    inherit enable package;
+    inherit enable;
+    package = if config.my.host.personal then package else pkg;
 
     environmentVariables = lib.optionalAttrs (config.my.proxy.httpPublic != null) {
       HTTPS_PROXY = config.my.proxy.httpPublic;
@@ -56,10 +57,12 @@ in
   };
 
   # The wrapper reads the age-decrypted llm-api-keys file.
-  systemd.user.services = lib.mkIf (enable && pkgs.stdenvNoCC.hostPlatform.isLinux) {
-    claude-code-proxy.Unit = {
-      After = [ "agenix.service" ];
-      Wants = [ "agenix.service" ];
-    };
-  };
+  systemd.user.services =
+    lib.mkIf (enable && config.my.host.personal && pkgs.stdenvNoCC.hostPlatform.isLinux)
+      {
+        claude-code-proxy.Unit = {
+          After = [ "agenix.service" ];
+          Wants = [ "agenix.service" ];
+        };
+      };
 }

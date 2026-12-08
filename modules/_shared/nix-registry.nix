@@ -1,4 +1,9 @@
-{ inputs, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 
 {
   # Custom NIX_PATH and flake registry
@@ -13,6 +18,6 @@
   # remove nix-channel related tools & configs, we use flakes instead.
   nix.channel.enable = false;
 
-  # Add this flake to the NIX_PATH, so that `nix repl yzx9` works.
-  nix.registry.yzx9.flake = inputs.self;
+  # Pinning self also includes the configuration repository in the system closure.
+  nix.registry = lib.mkIf config.my.host.personal { yzx9.flake = inputs.self; };
 }

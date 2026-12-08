@@ -17,7 +17,7 @@ in
   ];
 
   # Secrets
-  age.secrets = lib.mkIf cfg.enable {
+  age.secrets = lib.mkIf (cfg.enable && config.my.host.personal) {
     "llm-api-keys".file = ../../secrets/llm-api-keys.age;
   };
 

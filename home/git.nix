@@ -7,8 +7,6 @@ let
 in
 lib.mkMerge [
   {
-    home.file.".ssh/id_git.pub".source = ../secrets/id-git.pub;
-
     programs.git = {
       enable = true;
       lfs.enable = config.my.host.daily;
@@ -21,18 +19,7 @@ lib.mkMerge [
       #   }
       # ];
 
-      signing = {
-        signByDefault = true;
-        key = "~/.ssh/id_git.pub";
-        format = "ssh";
-      };
-
       settings = {
-        user = {
-          name = git.name;
-          email = git.email;
-        };
-
         init.defaultBranch = "main";
         push.autoSetupRemote = true;
         pull.rebase = true;
@@ -58,7 +45,19 @@ lib.mkMerge [
     };
   }
 
-  (lib.mkIf config.my.host.trusted {
+  (lib.mkIf config.my.host.personal {
+    home.file.".ssh/id_git.pub".source = ../secrets/id-git.pub;
+    programs.git = {
+      settings.user = { inherit (git) name email; };
+      signing = {
+        signByDefault = true;
+        key = "~/.ssh/id_git.pub";
+        format = "ssh";
+      };
+    };
+  })
+
+  (lib.mkIf (config.my.host.personal && config.my.host.trusted) {
     age.secrets = {
       id-git = {
         file = ../secrets/id-git.age;

@@ -27,29 +27,31 @@ let
   };
 in
 {
-  age.secrets = {
-    ssh-config = {
-      file = ../secrets/ssh-config.age;
-      path = "${ssh}config-agenix";
-    };
-  }
-  // lib.optionalAttrs config.my.host.trusted {
-    id-auth = {
-      file = ../secrets/id-auth.age;
-      path = "${ssh}id_auth";
-      mode = "400";
-    };
-  };
+  age.secrets = lib.mkIf config.my.host.personal (
+    {
+      ssh-config = {
+        file = ../secrets/ssh-config.age;
+        path = "${ssh}config-agenix";
+      };
+    }
+    // lib.optionalAttrs config.my.host.trusted {
+      id-auth = {
+        file = ../secrets/id-auth.age;
+        path = "${ssh}id_auth";
+        mode = "400";
+      };
+    }
+  );
 
-  home.file.".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
+  home.file = lib.mkIf config.my.host.personal {
+    ".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
+  };
 
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
 
-    includes = [
-      (toSshPath config.age.secrets.ssh-config.path)
-    ];
+    includes = lib.optional config.my.host.personal (toSshPath config.age.secrets.ssh-config.path);
 
     settings = {
       "*" = {
@@ -58,23 +60,6 @@ in
         forwardX11 = false;
         serverAliveInterval = 0;
         serverAliveCountMax = 3;
-      };
-
-      "yzx9-r6s" = {
-        hostname = "10.6.141.236";
-        # PIE can return to the same IP; pin the two host keys independently.
-        hostKeyAlias = "yzx9-r6s";
-        user = "yzx9";
-        identityFile = "~/.ssh/id_auth";
-        identitiesOnly = "yes";
-      };
-
-      "cvcd-router0" = {
-        hostname = "10.6.141.254";
-        hostKeyAlias = "cvcd-router0";
-        user = "yzx9";
-        identityFile = "~/.ssh/id_auth";
-        identitiesOnly = "yes";
       };
 
       "github.com" = {
@@ -92,7 +77,27 @@ in
         TCPKeepAlive = "yes";
       };
     }
-    // genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" ] "yzx9"
-    // genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx";
+    // lib.optionalAttrs config.my.host.personal (
+      {
+        "yzx9-r6s" = {
+          hostname = "10.6.141.236";
+          # PIE can return to the same IP; pin the two host keys independently.
+          hostKeyAlias = "yzx9-r6s";
+          user = "yzx9";
+          identityFile = "~/.ssh/id_auth";
+          identitiesOnly = "yes";
+        };
+
+        "cvcd-router0" = {
+          hostname = "10.6.141.254";
+          hostKeyAlias = "cvcd-router0";
+          user = "yzx9";
+          identityFile = "~/.ssh/id_auth";
+          identitiesOnly = "yes";
+        };
+      }
+      // genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" ] "yzx9"
+      // genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx"
+    );
   };
 }
