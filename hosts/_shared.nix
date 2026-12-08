@@ -25,12 +25,16 @@ in
   mkNetworkingLab = interface: address: {
     inherit nameservers;
 
-    interfaces.${interface}.ipv4.addresses = [
-      {
-        inherit address;
-        prefixLength = 24;
-      }
-    ];
+    interfaces.${interface} = {
+      useDHCP = false;
+
+      ipv4.addresses = [
+        {
+          inherit address;
+          prefixLength = 24;
+        }
+      ];
+    };
 
     defaultGateway = {
       inherit interface;
