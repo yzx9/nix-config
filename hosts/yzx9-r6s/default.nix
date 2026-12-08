@@ -20,10 +20,11 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
   host = { pkgs, ... }: {
     imports = [ ./cage.nix ];
 
-    # LAN1 = RTL8125 on PCI 0004:41:00.0. Use its existing predictable name
-    # so switching the installed system does not depend on a boot-time rename.
-    networking = (mkNetworkingLab "enP4p65s0" "10.6.141.236") // {
-      useDHCP = false;
+    networking = (mkNetworkingLab "br0" "10.6.141.236") // {
+      bridges.br0.interfaces = [
+        "enP4p65s0" # 2.5G LAN
+        "enP3p49s0" # 2.5G WAN
+      ];
     };
 
     # RK3588S Mali-G610 command-stream firmware for the graphical session.
