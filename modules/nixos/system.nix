@@ -74,7 +74,6 @@ in
 
   # Define a user account.
   users = {
-    mutableUsers = false;
     defaultUserShell = pkgs.zsh;
 
     users.root.hashedPassword = "!";
