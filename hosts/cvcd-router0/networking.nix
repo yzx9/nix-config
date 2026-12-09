@@ -4,13 +4,19 @@ let
   lan1 = "enP4p65s0"; # Case LAN1: campus clients
   lan2 = "campus-usb"; # USB adapter: campus uplink
   wan1 = "enP3p49s0"; # Case WAN: China Mobile 1, DHCPv4
-  wan2 = "end0"; # Case LAN2: China Mobile 2, DHCP probe only
+  wan2 = "end0"; # Case LAN2: China Mobile 2, inside cm-wan2
+  transit = "to-wan2"; # Host end of the isolated WAN2 link
   usbAddress = "10.6.141.253";
   gateway = "10.6.141.1";
   clients = "10.6.141.0/24";
   campus = "10.6.0.0/16";
 in
 {
+  imports = [
+    ./wan2.nix
+    ./ecmp.nix
+  ];
+
   networking = {
     useNetworkd = true;
     useDHCP = false;
@@ -29,8 +35,8 @@ in
           type filter hook forward priority filter; policy drop;
           # Campus replies can return directly from .1 to the client.
           iifname "${lan1}" oifname { "${lan2}", "${lan1}" } ip saddr ${clients} ip daddr ${campus} accept
-          iifname "${lan1}" oifname "${wan1}" ip saddr ${clients} ip daddr != ${campus} accept
-          iifname "${wan1}" oifname "${lan1}" ip daddr ${clients} ct state established,related accept
+          iifname "${lan1}" oifname { "${wan1}", "${transit}" } ip saddr ${clients} ip daddr != ${campus} accept
+          iifname { "${wan1}", "${transit}" } oifname "${lan1}" ip daddr ${clients} ct state established,related accept
         }
       '';
     };
@@ -39,6 +45,7 @@ in
     firewall.extraReversePathFilterRules = ''
       iifname "${lan1}" ip saddr ${campus} ip daddr 10.6.141.254 accept
       iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
+      iifname { "${wan1}", "${transit}" } ct state established,related accept
     '';
     firewall.interfaces = lib.genAttrs [ lan1 "tailscale0" ] (_: {
       allowedTCPPorts = [ 22 ];
@@ -48,18 +55,24 @@ in
 
   # Both campus NICs share one broadcast domain: answer ARP only for the
   # receiving NIC's own address, and don't announce .254 on the USB NIC.
-  boot.kernel.sysctl = lib.mergeAttrsList (
-    map
-      (nic: {
-        "net.ipv4.conf.${nic}.arp_ignore" = 1;
-        "net.ipv4.conf.${nic}.arp_announce" = 2;
-        "net.ipv4.conf.${nic}.rp_filter" = 2;
-      })
-      [
-        lan1
-        lan2
-      ]
-  );
+  boot.kernel.sysctl =
+    lib.mergeAttrsList (
+      map
+        (nic: {
+          "net.ipv4.conf.${nic}.arp_ignore" = 1;
+          "net.ipv4.conf.${nic}.arp_announce" = 2;
+          "net.ipv4.conf.${nic}.rp_filter" = 2;
+        })
+        [
+          lan1
+          lan2
+        ]
+    )
+    // {
+      "net.ipv4.fib_multipath_hash_policy" = 0; # Hash the L3 address pair, not TCP/UDP ports.
+      "net.ipv4.conf.${wan1}.rp_filter" = 2;
+      "net.ipv4.conf.${transit}.rp_filter" = 2;
+    };
 
   systemd.network.links."10-campus-usb" = {
     matchConfig.MACAddress = "9c:69:d3:e2:c6:12";
@@ -110,7 +123,21 @@ in
         UseGateway = true;
       };
 
-      # Never send campus traffic over the mobile default if both campus links fail.
+      linkConfig.RequiredForOnline = false;
+      # Keep DHCP as an independent fallback even while the ECMP service runs.
+      routes = [
+        {
+          Gateway = "_dhcp4";
+          Table = 10001;
+          GatewayOnLink = true;
+        }
+      ];
+    };
+
+    "10-cm-guard" = {
+      matchConfig.Name = "lo";
+      linkConfig.RequiredForOnline = false;
+      networkConfig.ConfigureWithoutCarrier = true;
       routes = [
         {
           Destination = campus;
@@ -120,15 +147,9 @@ in
       ];
     };
 
-    "10-mobile-probe" = {
-      matchConfig.Name = wan2;
-      linkConfig.RequiredForOnline = false;
-      # Inspect the CPE's DHCP offer with dhcpcd -4 -T before enabling L3.
-      networkConfig = {
-        DHCP = "no";
-        LinkLocalAddressing = "no";
-        IPv6AcceptRA = false;
-      };
+    "10-cm-unmanaged" = {
+      matchConfig.Name = "${wan2} ${transit}";
+      linkConfig.Unmanaged = true;
     };
   };
 }
