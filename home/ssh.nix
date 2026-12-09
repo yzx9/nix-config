@@ -53,51 +53,43 @@ in
 
     includes = lib.optional config.my.host.personal (toSshPath config.age.secrets.ssh-config.path);
 
-    settings = {
-      "*" = {
-        addKeysToAgent = "yes";
-        forwardAgent = false;
-        forwardX11 = false;
-        serverAliveInterval = 0;
-        serverAliveCountMax = 3;
-      };
-
-      "github.com" = {
-        hostname = "github.com";
-        user = "git";
-        proxyCommand = proxyCommand;
-        TCPKeepAlive = "yes";
-      };
-
-      "ssh.github.com" = {
-        hostname = "ssh.github.com";
-        port = 443;
-        user = "git";
-        proxyCommand = proxyCommand;
-        TCPKeepAlive = "yes";
-      };
-    }
-    // lib.optionalAttrs config.my.host.personal (
+    settings = lib.mkMerge [
       {
-        "yzx9-r6s" = {
-          hostname = "10.6.141.236";
-          # PIE can return to the same IP; pin the two host keys independently.
-          hostKeyAlias = "yzx9-r6s";
-          user = "yzx9";
-          identityFile = "~/.ssh/id_auth";
-          identitiesOnly = "yes";
+        "*" = {
+          addKeysToAgent = "yes";
+          forwardAgent = false;
+          forwardX11 = false;
+          serverAliveInterval = 0;
+          serverAliveCountMax = 3;
         };
 
-        "cvcd-router0" = {
-          hostname = "10.6.141.254";
-          hostKeyAlias = "cvcd-router0";
-          user = "yzx9";
-          identityFile = "~/.ssh/id_auth";
-          identitiesOnly = "yes";
+        "github.com" = {
+          hostname = "github.com";
+          user = "git";
+          proxyCommand = proxyCommand;
+          TCPKeepAlive = "yes";
+        };
+
+        "ssh.github.com" = {
+          hostname = "ssh.github.com";
+          port = 443;
+          user = "git";
+          proxyCommand = proxyCommand;
+          TCPKeepAlive = "yes";
         };
       }
-      // genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" ] "yzx9"
-      // genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx"
-    );
+
+      (lib.optionalAttrs config.my.host.personal (
+        lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (hostname: {
+          inherit hostname;
+        })
+      ))
+
+      (lib.optionalAttrs config.my.host.personal (
+        genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] "yzx9"
+      ))
+
+      (lib.optionalAttrs config.my.host.personal (genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx"))
+    ];
   };
 }
