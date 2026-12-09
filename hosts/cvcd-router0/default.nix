@@ -1,7 +1,7 @@
 inputs:
 
 let
-  inherit (import ../_shared.nix) user_yzx9 mkNetworkingLab;
+  inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkNixosNanopiR6sConfiguration {
   config.my = {
@@ -15,13 +15,5 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     tailscale.enable = true;
   };
 
-  host = {
-    # LAN2 is the native 1 GbE MAC, not either of the PCIe RTL8125 ports.
-    systemd.network.links."10-r6s-management" = {
-      matchConfig.Path = "platform-*fe1c0000.ethernet";
-      linkConfig.Name = "mgmt0";
-    };
-
-    networking = (mkNetworkingLab "mgmt0" "10.6.141.254");
-  };
+  host.imports = [ ./networking.nix ];
 }
