@@ -12,10 +12,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
 
     host.personal = false;
 
-    tailscale = {
-      enable = true;
-      useProxy = true;
-    };
+    tailscale.enable = true;
   };
 
   host = {

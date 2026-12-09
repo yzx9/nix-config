@@ -40,7 +40,7 @@ in
 
     defaultGateway = {
       inherit interface;
-      address = "10.6.141.1";
+      address = "10.6.141.254";
     };
   };
 
@@ -74,7 +74,7 @@ in
 
     defaultGateway = {
       inherit interface;
-      address = "10.6.141.1";
+      address = "10.6.141.254";
     };
   };
 }

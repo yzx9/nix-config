@@ -22,10 +22,7 @@ inputs.self.lib.mkDarwinConfiguration {
       public = true;
     };
 
-    tailscale = {
-      enable = true;
-      useProxy = true;
-    };
+    tailscale.enable = true;
 
     docker.enable = true;
   };

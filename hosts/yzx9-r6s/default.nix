@@ -11,10 +11,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     user = user_yzx9;
 
     proxy.httpPublic = "http://10.6.141.234:12345";
-    tailscale = {
-      enable = true;
-      useProxy = true;
-    };
+    tailscale.enable = true;
   };
 
   host.imports = [
