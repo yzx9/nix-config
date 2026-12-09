@@ -1,10 +1,10 @@
 { lib, ... }:
 
 let
-  lan = "enP4p65s0"; # LAN1: campus switch
-  wan = "enP3p49s0"; # WAN: China Mobile, DHCPv4
-  rescue = "end0"; # LAN2: direct laptop connection
-  usb = "campus-usb";
+  lan1 = "enP4p65s0"; # Case LAN1: campus clients
+  lan2 = "campus-usb"; # USB adapter: campus uplink
+  wan1 = "enP3p49s0"; # Case WAN: China Mobile 1, DHCPv4
+  wan2 = "end0"; # Case LAN2: China Mobile 2, DHCP probe only
   usbAddress = "10.6.141.253";
   gateway = "10.6.141.1";
   clients = "10.6.141.0/24";
@@ -17,8 +17,8 @@ in
 
     nat = {
       enable = true;
-      internalInterfaces = [ lan ];
-      externalInterface = wan;
+      internalInterfaces = [ lan1 ];
+      externalInterface = wan1;
     };
 
     nftables.enable = true;
@@ -28,19 +28,19 @@ in
         chain forward {
           type filter hook forward priority filter; policy drop;
           # Campus replies can return directly from .1 to the client.
-          iifname "${lan}" oifname { "${usb}", "${lan}" } ip saddr ${clients} ip daddr ${campus} accept
-          iifname "${lan}" oifname "${wan}" ip saddr ${clients} ip daddr != ${campus} accept
-          iifname "${wan}" oifname "${lan}" ip daddr ${clients} ct state established,related accept
+          iifname "${lan1}" oifname { "${lan2}", "${lan1}" } ip saddr ${clients} ip daddr ${campus} accept
+          iifname "${lan1}" oifname "${wan1}" ip saddr ${clients} ip daddr != ${campus} accept
+          iifname "${wan1}" oifname "${lan1}" ip daddr ${clients} ct state established,related accept
         }
       '';
     };
 
     # The path back to a campus source may legitimately use the other NIC.
     firewall.extraReversePathFilterRules = ''
-      iifname "${lan}" ip saddr ${campus} ip daddr 10.6.141.254 accept
-      iifname "${usb}" ip saddr ${campus} ip daddr ${usbAddress} accept
+      iifname "${lan1}" ip saddr ${campus} ip daddr 10.6.141.254 accept
+      iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
     '';
-    firewall.interfaces = lib.genAttrs [ lan rescue "tailscale0" ] (_: {
+    firewall.interfaces = lib.genAttrs [ lan1 "tailscale0" ] (_: {
       allowedTCPPorts = [ 22 ];
     });
   };
@@ -56,19 +56,19 @@ in
         "net.ipv4.conf.${nic}.rp_filter" = 2;
       })
       [
-        lan
-        usb
+        lan1
+        lan2
       ]
   );
 
   systemd.network.links."10-campus-usb" = {
     matchConfig.MACAddress = "9c:69:d3:e2:c6:12";
-    linkConfig.Name = usb;
+    linkConfig.Name = lan2;
   };
 
   systemd.network.networks = {
     "10-campus" = {
-      matchConfig.Name = lan;
+      matchConfig.Name = lan1;
       address = [ "10.6.141.254/24" ];
       routes = [
         {
@@ -80,7 +80,7 @@ in
     };
 
     "10-campus-usb" = {
-      matchConfig.Name = usb;
+      matchConfig.Name = lan2;
       linkConfig.RequiredForOnline = false;
       networkConfig.IgnoreCarrierLoss = false;
       addresses = [
@@ -102,7 +102,7 @@ in
     };
 
     "10-mobile" = {
-      matchConfig.Name = wan;
+      matchConfig.Name = wan1;
       networkConfig.DHCP = "ipv4";
 
       dhcpV4Config = {
@@ -120,10 +120,15 @@ in
       ];
     };
 
-    "10-rescue" = {
-      matchConfig.Name = rescue;
+    "10-mobile-probe" = {
+      matchConfig.Name = wan2;
       linkConfig.RequiredForOnline = false;
-      address = [ "192.168.77.1/24" ];
+      # Inspect the CPE's DHCP offer with dhcpcd -4 -T before enabling L3.
+      networkConfig = {
+        DHCP = "no";
+        LinkLocalAddressing = "no";
+        IPv6AcceptRA = false;
+      };
     };
   };
 }
