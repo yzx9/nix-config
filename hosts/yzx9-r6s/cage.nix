@@ -4,6 +4,7 @@
   services.cage = {
     enable = true;
     user = config.my.user.name;
+    extraArguments = [ "-s" ];
 
     program = pkgs.writeShellScript "firefox-kiosk" ''
       export MOZ_ENABLE_WAYLAND=1
