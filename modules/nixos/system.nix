@@ -17,9 +17,6 @@ in
   boot.loader.systemd-boot.enable = lib.mkDefault true;
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
-  # networking.proxy.default = "http://user:password@proxy:port/";
-  # networking.proxy.noProxy = "127.0.0.1,localhost,internal.domain";
-
   # Enable networking
   networking.hostName = config.my.hostname;
   networking.networkmanager.enable = config.my.host.gui; # For GUI host
@@ -61,30 +58,41 @@ in
   # Enable the OpenSSH daemon.
   services.openssh = {
     enable = true;
+    openFirewall = true;
+
+    settings = {
+      AuthenticationMethods = "publickey";
+      PasswordAuthentication = false;
+      KbdInteractiveAuthentication = false;
+      PermitRootLogin = "no";
+    };
+
     extraConfig = ''
       StreamLocalBindUnlink yes # automatic removal of stale sockets when connecting to the remote machine.
     '';
   };
 
-  # Open ports in the firewall.
-  networking.firewall.allowedTCPPorts = [ 22 ];
-  networking.firewall.allowedUDPPorts = [ ];
-  # Or disable the firewall altogether.
-  # networking.firewall.enable = false;
-
   # Define a user account.
-  users.users.${username} = {
-    home = "/home/${username}";
-    description = username;
-    isNormalUser = true;
-    initialPassword = "a1b2c3d4"; # NOTE: Don't forget to set a password with ‘passwd’.
-    extraGroups = [
-      "wheel"
-    ]
-    ++ lib.optionals config.networking.networkmanager.enable [ "networkmanager" ];
-    # packages = with pkgs; [];
+  users = {
+    mutableUsers = false;
+    defaultUserShell = pkgs.zsh;
+
+    users.root.hashedPassword = "!";
+
+    users.${username} = {
+      home = "/home/${username}";
+      description = username;
+      isNormalUser = true;
+      initialPassword = "a1b2c3d4"; # NOTE: Don't forget to set a password with ‘passwd’.
+      extraGroups = [
+        "wheel"
+      ]
+      ++ lib.optionals config.networking.networkmanager.enable [ "networkmanager" ];
+      # packages = with pkgs; [];
+
+      openssh.authorizedKeys.keyFiles = [ ../../secrets/id-auth.pub ];
+    };
   };
-  users.defaultUserShell = pkgs.zsh;
 
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions

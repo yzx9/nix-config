@@ -1,8 +1,6 @@
 # Base system on both NanoPi R6S boards, including the already-flashed eMMC.
 {
-  config,
   pkgs,
-  lib,
   ...
 }:
 
@@ -44,31 +42,4 @@
       cp -rL ${pkgs.linux-firmware}/lib/firmware/arm/mali/arch10.8 "$dest/"
     '')
   ];
-
-  services.openssh = {
-    authorizedKeysInHomedir = false;
-    settings = {
-      AllowUsers = [ config.my.user.name ];
-      AuthenticationMethods = "publickey";
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-    };
-  };
-
-  users = {
-    mutableUsers = false;
-
-    users = {
-      root.hashedPassword = "!";
-
-      ${config.my.user.name} = {
-        initialPassword = lib.mkForce null;
-        hashedPassword = "!";
-        openssh.authorizedKeys.keyFiles = [ ../../../secrets/id-auth.pub ];
-      };
-    };
-  };
-
-  security.sudo.wheelNeedsPassword = false;
 }
