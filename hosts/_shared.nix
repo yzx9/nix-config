@@ -25,6 +25,8 @@ in
   mkNetworkingLab = interface: address: {
     inherit nameservers;
 
+    useDHCP = false;
+
     interfaces.${interface} = {
       useDHCP = false;
 
