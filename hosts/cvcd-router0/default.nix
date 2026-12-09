@@ -9,7 +9,13 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     type = "nixos";
     system = "aarch64-linux";
     user = user_yzx9;
+
     host.personal = false;
+
+    tailscale = {
+      enable = true;
+      useProxy = true;
+    };
   };
 
   host = {
