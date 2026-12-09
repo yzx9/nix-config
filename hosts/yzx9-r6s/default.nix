@@ -1,7 +1,7 @@
 inputs:
 
 let
-  inherit (import ../_shared.nix) user_yzx9 mkNetworkingLab;
+  inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkNixosNanopiR6sConfiguration {
   config.my = {
@@ -17,14 +17,8 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     };
   };
 
-  host = {
-    imports = [ ./cage.nix ];
-
-    networking = (mkNetworkingLab "br0" "10.6.141.236") // {
-      bridges.br0.interfaces = [
-        "enP4p65s0" # 2.5G LAN
-        "enP3p49s0" # 2.5G WAN
-      ];
-    };
-  };
+  host.imports = [
+    ./cage.nix
+    ./networking.nix
+  ];
 }
