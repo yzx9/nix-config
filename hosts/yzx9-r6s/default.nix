@@ -17,7 +17,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     };
   };
 
-  host = { pkgs, ... }: {
+  host = {
     imports = [ ./cage.nix ];
 
     networking = (mkNetworkingLab "br0" "10.6.141.236") // {
@@ -26,14 +26,5 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
         "enP3p49s0" # 2.5G WAN
       ];
     };
-
-    # RK3588S Mali-G610 command-stream firmware for the graphical session.
-    hardware.firmware = [
-      (pkgs.runCommand "r6s-mali-firmware" { passthru.compressFirmware = false; } ''
-        dest="$out/lib/firmware/arm/mali"
-        mkdir -p "$dest"
-        cp -rL ${pkgs.linux-firmware}/lib/firmware/arm/mali/arch10.8 "$dest/"
-      '')
-    ];
   };
 }

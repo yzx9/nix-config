@@ -29,12 +29,19 @@
     options = [ "umask=0077" ];
   };
 
-  # The two 2.5 GbE ports use RTL8125 NICs. Retain upstream firmware compression.
   hardware.firmware = [
+    # The two 2.5 GbE ports use RTL8125 NICs. Retain upstream firmware compression.
     (pkgs.runCommand "rtl8125-firmware" { passthru.compressFirmware = false; } ''
       dest="$out/lib/firmware/rtl_nic"
       mkdir -p "$dest"
       cp -L ${pkgs.linux-firmware}/lib/firmware/rtl_nic/rtl8125*.fw* "$dest/"
+    '')
+
+    # RK3588S Mali-G610 command-stream firmware for the graphical session.
+    (pkgs.runCommand "r6s-mali-firmware" { passthru.compressFirmware = false; } ''
+      dest="$out/lib/firmware/arm/mali"
+      mkdir -p "$dest"
+      cp -rL ${pkgs.linux-firmware}/lib/firmware/arm/mali/arch10.8 "$dest/"
     '')
   ];
 
