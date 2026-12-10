@@ -126,16 +126,14 @@ lib.mkMerge [
   (lib.mkIf config.my.host.gui {
     # The home.packages option allows you to install Nix packages into your
     # environment.
-    home.packages =
-
-      lib.optionals isDarwin (
-        with pkgs;
-        [
-          stats # system monitor in your menu bar
-          maccy # clipboard manager
-          # scroll-reverser # reverse the direction of scrolling
-        ]
-      );
+    home.packages = lib.optionals isDarwin (
+      with pkgs;
+      [
+        stats # system monitor in your menu bar
+        maccy # clipboard manager
+        # scroll-reverser # reverse the direction of scrolling
+      ]
+    );
   })
 
   # GUI and Daily
