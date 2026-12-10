@@ -12,11 +12,17 @@ lib.mkMerge [
   })
 
   (lib.mkIf config.my.proxy.selfHost.enable {
-    age.secrets."xray.json".file = ../../secrets/xray.json.age;
+    age.secrets = {
+      "xray.json".file = ../../secrets/xray.json.age;
+      "xray_linux.json".file = ../../secrets/xray_linux.json.age;
+    };
 
     services.xray = {
       enable = true;
-      settingsFile = config.age.secrets."xray.json".path;
+      settingsFiles = [
+        config.age.secrets."xray.json".path
+        config.age.secrets."xray_linux.json".path
+      ];
     };
 
     networking.firewall.allowedTCPPorts = lib.optionals config.my.proxy.selfHost.public [

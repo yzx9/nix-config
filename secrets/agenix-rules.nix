@@ -51,6 +51,8 @@ in
   "ssh-config.age".publicKeys = all_keys;
   "vikunja-env.age".publicKeys = all_keys;
   "xray.json.age".publicKeys = all_keys;
+  "xray_darwin.json.age".publicKeys = all_keys;
+  "xray_linux.json.age".publicKeys = all_keys;
 
   # trusted only
   "id-git.age".publicKeys = trusted;

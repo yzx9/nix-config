@@ -7,16 +7,35 @@
 
 let
   cfg = config.my.proxy;
+
+  settingsFiles = [
+    config.age.secrets."xray.json".path
+    config.age.secrets."xray_linux.json".path
+  ];
 in
 lib.mkIf cfg.selfHost.enable {
-  age.secrets."xray.json".file = ../../secrets/xray.json.age;
+  age.secrets = {
+    "xray.json".file = ../../secrets/xray.json.age;
+    "xray_linux.json".file = ../../secrets/xray_linux.json.age;
+  };
 
   # To restart service: `launchctl kickstart -k system/org.nixos.xray`
   launchd.daemons.xray = {
     path = [ pkgs.xray ];
 
-    # use command or script will warp script with wait4path automatically
-    command = "${lib.getExe pkgs.xray} --config ${config.age.secrets."xray.json".path}";
+    # Use command to retain nix-darwin's wait4path wrapper.
+    command = lib.escapeShellArgs (
+      [
+        (lib.getExe pkgs.xray)
+        "run"
+        "-format"
+        "json"
+      ]
+      ++ lib.concatMap (file: [
+        "-config"
+        file
+      ]) settingsFiles
+    );
 
     serviceConfig = {
       RunAtLoad = true;
