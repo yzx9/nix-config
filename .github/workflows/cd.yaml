@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         if: github.ref == 'refs/heads/main'
         with:
           name: "${{ secrets.CACHIX_CACHE_NAME }}"
@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         if: github.ref == 'refs/heads/main'
         with:
           name: "${{ secrets.CACHIX_CACHE_NAME }}"
