@@ -46,7 +46,7 @@ assert builtins.all (key: !(builtins.hasAttr key shared.age.secrets)) [
   "id-git"
   "llm-api-keys"
 ];
-assert shared.programs.atuin.enable && !shared.programs.atuin.settings.auto_sync;
+assert !shared.programs.atuin.enable;
 assert
   shared.programs.codex.enable
   && shared.programs.claude-code.enable
