@@ -11,8 +11,6 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     user = user_yzx9;
 
     host.personal = false;
-
-    tailscale.enable = true;
   };
 
   host.imports = [ ./networking.nix ];

@@ -153,11 +153,6 @@ in
       };
     };
 
-    tailscale = {
-      enable = lib.mkEnableOption "Tailscale networking";
-      useProxy = lib.mkEnableOption "using my.proxy.http for the Tailscale daemon";
-    };
-
     nvidia = {
       enable = lib.mkEnableOption "NVIDIA driver";
       package = lib.mkOption {
@@ -173,13 +168,8 @@ in
     };
   };
 
-  config.assertions =
-    lib.optional config.my.host.trusted {
-      assertion = config.my.host.personal;
-      message = "my.host.trusted requires my.host.personal to be true.";
-    }
-    ++ lib.optional (config.my.tailscale.enable && config.my.tailscale.useProxy) {
-      assertion = config.my.proxy.http != null || config.my.proxy.httpPublic != null;
-      message = "my.tailscale.useProxy requires my.proxy.{http, httpPublic} to be set.";
-    };
+  config.assertions = lib.optional config.my.host.trusted {
+    assertion = config.my.host.personal;
+    message = "my.host.trusted requires my.host.personal to be true.";
+  };
 }

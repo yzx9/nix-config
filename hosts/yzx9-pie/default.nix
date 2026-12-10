@@ -11,8 +11,6 @@ inputs.self.lib.mkNixosRpiConfiguration {
     user = user_yzx9;
 
     proxy.httpPublic = "http://10.6.141.234:12345";
-
-    tailscale.enable = true;
   };
 
   host = {
