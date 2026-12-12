@@ -20,9 +20,9 @@ let
   genKnownHostSettings = hosts: user: {
     "${concatKnownHostsWithSuffix hosts}" = {
       inherit user;
-      forwardAgent = "yes";
-      identityFile = "~/.ssh/id_auth";
-      identitiesOnly = "yes";
+      ForwardAgent = "yes";
+      IdentityFile = "~/.ssh/id_auth";
+      IdentitiesOnly = "yes";
     };
   };
 in
@@ -56,32 +56,42 @@ in
     settings = lib.mkMerge [
       {
         "*" = {
-          addKeysToAgent = "yes";
-          forwardAgent = false;
-          forwardX11 = false;
-          serverAliveInterval = 0;
-          serverAliveCountMax = 3;
+          AddKeysToAgent = "yes";
+          ForwardAgent = false;
+          ForwardX11 = false;
+          ServerAliveInterval = 0;
+          ServerAliveCountMax = 3;
         };
 
         "github.com" = {
-          hostname = "github.com";
-          user = "git";
-          proxyCommand = proxyCommand;
+          HostName = "github.com";
+          User = "git";
+          ProxyCommand = proxyCommand;
           TCPKeepAlive = "yes";
         };
 
         "ssh.github.com" = {
-          hostname = "ssh.github.com";
-          port = 443;
-          user = "git";
-          proxyCommand = proxyCommand;
+          HostName = "ssh.github.com";
+          Port = 443;
+          User = "git";
+          ProxyCommand = proxyCommand;
           TCPKeepAlive = "yes";
         };
       }
 
+      {
+        "yzx9-ws-lan".HostName = "10.6.141.235";
+        "yzx9-rpi5-lan".HostName = "10.6.141.234";
+        "yzx9-pie-lan".HostName = "10.6.141.236";
+        "yzx9-r6s-lan".HostName = "10.6.141.236";
+
+        "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";
+        "cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
+      }
+
       (lib.optionalAttrs config.my.host.personal (
-        lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (hostname: {
-          inherit hostname;
+        lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (HostName: {
+          inherit HostName;
         })
       ))
 
