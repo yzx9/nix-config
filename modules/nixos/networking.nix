@@ -31,6 +31,7 @@ lib.mkMerge [
 
     systemd.services.xray.restartTriggers = [
       "${config.age.secrets."xray.json".file}"
+      "${config.age.secrets."xray_linux.json".file}"
     ];
   })
 ]
