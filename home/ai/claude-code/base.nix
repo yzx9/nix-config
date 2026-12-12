@@ -52,14 +52,14 @@ let
       '';
   };
 
-  defaultModel = "gpt-6.2-astra[1m]";
+  defaultModel = "gpt-6.3-astra[1m]";
   attributions = [
-    "GPT-6.2"
+    "GPT-6.3"
     "GLM-5.4"
   ];
   models = [
     {
-      model = "gpt-6.2-astra";
+      model = "gpt-6.3-astra";
       label = "astra";
       effortLevel = "high"; # "low", "medium", "high", "xhigh", "max"
       autoCompactWindow = 400000;
