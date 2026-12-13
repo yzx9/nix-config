@@ -17,13 +17,15 @@ let
       ]) hosts
     );
 
-  genKnownHostSettings = hosts: user: {
-    "${concatKnownHostsWithSuffix hosts}" = {
-      inherit user;
-      ForwardAgent = "yes";
-      IdentityFile = "~/.ssh/id_auth";
-      IdentitiesOnly = "yes";
-    };
+  mkSettingsForHosts = hosts: user: {
+    "${concatKnownHostsWithSuffix hosts}" = mkSettingsForHost user;
+  };
+
+  mkSettingsForHost = user: {
+    inherit user;
+    forwardAgent = "yes";
+    identityFile = "~/.ssh/id_auth";
+    identitiesOnly = "yes";
   };
 in
 {
@@ -77,6 +79,8 @@ in
           ProxyCommand = proxyCommand;
           TCPKeepAlive = "yes";
         };
+
+        "yzx9-pie" = mkSettingsForHost config.my.user.name;
       }
 
       {
@@ -96,10 +100,10 @@ in
       ))
 
       (lib.optionalAttrs config.my.host.personal (
-        genKnownHostSettings [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] "yzx9"
+        mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] config.my.user.name
       ))
 
-      (lib.optionalAttrs config.my.host.personal (genKnownHostSettings [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx"))
+      (lib.optionalAttrs config.my.host.personal (mkSettingsForHosts [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx"))
     ];
   };
 }

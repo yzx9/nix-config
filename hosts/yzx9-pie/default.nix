@@ -2,6 +2,7 @@ inputs:
 
 let
   inherit (import ../_shared.nix) user_yzx9 mkNetworkingLabWireless;
+  wifi = mkNetworkingLabWireless "wlan0" "10.6.141.239";
 in
 inputs.self.lib.mkNixosRpiConfiguration {
   config.my = {
@@ -9,8 +10,6 @@ inputs.self.lib.mkNixosRpiConfiguration {
     type = "nixos";
     system = "aarch64-linux";
     user = user_yzx9;
-
-    proxy.httpPublic = "http://10.6.141.234:12345";
   };
 
   host = {
@@ -18,6 +17,11 @@ inputs.self.lib.mkNixosRpiConfiguration {
       ./hardware-configuration.nix
     ];
 
-    networking = mkNetworkingLabWireless "wlan0" "10.6.141.236";
+    networking = wifi // {
+      useDHCP = false;
+      interfaces = wifi.interfaces // {
+        end0.useDHCP = true;
+      };
+    };
   };
 }

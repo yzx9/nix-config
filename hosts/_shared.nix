@@ -9,19 +9,7 @@ let
     "1.1.1.1"
     "8.8.8.8"
   ];
-in
-{
-  user_yzx9 = {
-    inherit git;
-    name = "yzx9";
-  };
 
-  user_yzx = {
-    inherit git;
-    name = "yzx";
-  };
-
-  # networking
   mkNetworkingLab = interface: address: {
     inherit nameservers;
 
@@ -43,38 +31,37 @@ in
       address = "10.6.141.254";
     };
   };
+in
+{
+  user_yzx9 = {
+    inherit git;
+    name = "yzx9";
+  };
 
-  mkNetworkingLabWireless = interface: address: {
-    inherit nameservers;
+  user_yzx = {
+    inherit git;
+    name = "yzx";
+  };
 
-    wireless = {
-      enable = true;
+  # networking
+  inherit mkNetworkingLab;
 
-      interfaces = [
-        interface
-      ];
+  mkNetworkingLabWireless =
+    interface: address:
+    (mkNetworkingLab interface address)
+    // {
+      wireless = {
+        enable = true;
 
-      networks.WYMLAB = {
-        priority = 1;
-        # Generate pskRaw: wpa_passphrase ESSID PSK
-        pskRaw = "ff87ebdbb598401ce215e01c1c6017f83a8f2d418fbe0f91778c6de4501dbdfd";
+        interfaces = [
+          interface
+        ];
+
+        networks.WYMLAB = {
+          priority = 1;
+          # Generate pskRaw: wpa_passphrase ESSID PSK
+          pskRaw = "ff87ebdbb598401ce215e01c1c6017f83a8f2d418fbe0f91778c6de4501dbdfd";
+        };
       };
     };
-
-    interfaces.${interface} = {
-      useDHCP = false;
-
-      ipv4.addresses = [
-        {
-          inherit address;
-          prefixLength = 24;
-        }
-      ];
-    };
-
-    defaultGateway = {
-      inherit interface;
-      address = "10.6.141.254";
-    };
-  };
 }
