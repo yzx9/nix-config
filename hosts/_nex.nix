@@ -2,7 +2,12 @@
   host,
   count,
   workDirBase,
+
+  # From nex → Settings → Actions → Runners. Write a single line without a trailing newline.
+  tokenFile,
+  tokenType,
 }:
+
 {
   config,
   lib,
@@ -11,7 +16,6 @@
 }:
 
 let
-  inherit (config.xdg) stateHome;
   runners = lib.genAttrs' (lib.range 1 count) (
     id:
     let
@@ -19,14 +23,11 @@ let
       name = "${host}-${key}";
     in
     lib.nameValuePair key {
+      inherit name tokenFile tokenType;
+
       enable = true;
       url = "https://github.com/yzx9/nex";
-      inherit name;
       workDir = "${workDirBase}/${name}";
-
-      # From nex → Settings → Actions → Runners. Write a single line without a trailing newline.
-      tokenFile = "${stateHome}/github-runners/nex-registration-token";
-      tokenType = "registration";
       extraLabels = [ "nix" ];
       extraPackages = [ pkgs.nix ];
       extraEnvironment = {
@@ -64,7 +65,7 @@ let
         local size status=0
         systemctl --user is-active --quiet "$unit" || return 0
         if ! safe_workspace "$work" || ! jq -e --arg work "$work" '(.workFolder // .WorkFolder) == $work' \
-          ${lib.escapeShellArg "${stateHome}/github-runners"}/"$key/.runner" >/dev/null; then
+          ${lib.escapeShellArg "${config.xdg.stateHome}/github-runners"}/"$key/.runner" >/dev/null; then
           printf 'Skipping %s: workspace unavailable or registration not migrated\n' "$unit"
           return 0
         fi
