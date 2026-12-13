@@ -1,12 +1,6 @@
 { config, lib, ... }:
 
 let
-  ssh = "${config.home.homeDirectory}/.ssh/";
-  toSshPath = path: lib.removePrefix ssh path;
-
-  hasProxy = config.my.proxy.socks5Port != null;
-  proxyCommand = lib.mkIf hasProxy "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
-
   concatKnownHostsWithSuffix =
     hosts:
     lib.concatStringsSep " " (
@@ -24,36 +18,33 @@ let
   mkSettingsForHost = user: {
     inherit user;
     forwardAgent = "yes";
-    identityFile = "~/.ssh/id_auth";
+    identityFile = "${config.home.homeDirectory}/.ssh/id_auth";
     identitiesOnly = "yes";
   };
 in
 {
-  age.secrets = lib.mkIf config.my.host.personal (
-    {
-      ssh-config = {
-        file = ../secrets/ssh-config.age;
-        path = "${ssh}config-agenix";
-      };
-    }
-    // lib.optionalAttrs config.my.host.trusted {
-      id-auth = {
-        file = ../secrets/id-auth.age;
-        path = "${ssh}id_auth";
-        mode = "400";
-      };
-    }
-  );
+  age.secrets = {
+    ssh-config = lib.mkIf config.my.host.personal {
+      file = ../secrets/ssh-config.age;
+      path = "${config.home.homeDirectory}/.ssh/config-agenix";
+    };
 
-  home.file = lib.mkIf config.my.host.personal {
-    ".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
+    id-auth = lib.mkIf config.my.host.trusted {
+      file = ../secrets/id-auth.age;
+      path = "${config.home.homeDirectory}/.ssh/id_auth";
+      mode = "400";
+    };
+  };
+
+  home.file.".ssh/id_auth.pub" = lib.mkIf config.my.host.personal {
+    source = ../secrets/id-auth.pub;
   };
 
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
 
-    includes = lib.optional config.my.host.personal (toSshPath config.age.secrets.ssh-config.path);
+    includes = lib.optional config.my.host.personal config.age.secrets.ssh-config.path;
 
     settings = lib.mkMerge [
       {
@@ -65,25 +56,25 @@ in
           ServerAliveCountMax = 3;
         };
 
+        "github.com ssh.github.com" =
+          lib.mkIf config.my.proxy.socks5Port != null {
+            ProxyCommand = "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
+            TCPKeepAlive = "yes";
+          };
+
         "github.com" = {
           HostName = "github.com";
           User = "git";
-          ProxyCommand = proxyCommand;
-          TCPKeepAlive = "yes";
         };
 
         "ssh.github.com" = {
           HostName = "ssh.github.com";
           Port = 443;
           User = "git";
-          ProxyCommand = proxyCommand;
-          TCPKeepAlive = "yes";
         };
 
         "yzx9-pie" = mkSettingsForHost config.my.user.name;
-      }
 
-      {
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
         "yzx9-pie-lan".HostName = "10.6.141.236";
