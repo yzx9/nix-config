@@ -61,7 +61,7 @@ let
     {
       model = "gpt-6.3-astra";
       label = "astra";
-      effortLevel = "high"; # "low", "medium", "high", "xhigh", "max"
+      effortLevel = "high"; # low, medium, high, xhigh, max
       autoCompactWindow = 400000;
       behavesAs = "fable";
     }
@@ -77,7 +77,7 @@ let
     {
       model = "glm-5.4";
       label = "glm";
-      effortLevel = "high";
+      effortLevel = "high"; # low, medium, high, max
       autoCompactWindow = 400000;
       behavesAs = "sonnet";
     }
