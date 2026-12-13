@@ -2,8 +2,8 @@ import os
 import subprocess
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from functools import wraps
-from typing import Callable
 
 from kitty.fast_data_types import get_boss
 
@@ -49,14 +49,14 @@ def get_ssh_target(ta) -> str | None:
     if target is None:
         return None
 
-    # strip common ssh config prefixes that some users use to group hosts, e.g. "yzx9-" or "cvcd-"
+    # strip common ssh config prefixes that some users use to group hosts, e.g. "yzx9-ws"
     for prefix in ("yzx9-", "cvcd-"):
         if target.startswith(prefix):
             target = target[len(prefix) :]
             break
 
     # strip common ssh config suffixes that some users use, e.g. "hostname-frp"
-    for suffix in ("-frp",):
+    for suffix in ("-frp", "-lan"):
         if target.endswith(suffix):
             target = target[: -len(suffix)]
             break
