@@ -15,14 +15,9 @@ inputs.self.lib.mkNixosRpiConfiguration {
 
   host = {
     imports = [
-      ./cage.nix
       ./hardware-configuration.nix
     ];
 
     networking = mkNetworkingLabWireless "wlan0" "10.6.141.236";
   };
-
-  home.imports = [
-    ./home.nix
-  ];
 }
