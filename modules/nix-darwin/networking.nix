@@ -10,13 +10,13 @@ let
 
   settingsFiles = [
     config.age.secrets."xray.json".path
-    config.age.secrets."xray_linux.json".path
+    config.age.secrets."xray_darwin.json".path
   ];
 in
 lib.mkIf cfg.selfHost.enable {
   age.secrets = {
     "xray.json".file = ../../secrets/xray.json.age;
-    "xray_linux.json".file = ../../secrets/xray_linux.json.age;
+    "xray_darwin.json".file = ../../secrets/xray_darwin.json.age;
   };
 
   # To restart service: `launchctl kickstart -k system/org.nixos.xray`
