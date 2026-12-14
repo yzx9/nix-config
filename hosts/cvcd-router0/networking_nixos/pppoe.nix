@@ -29,7 +29,7 @@ in
         noauth
         noipdefault
         nodefaultroute
-        noipv6
+        ${if name == "wan1" then "+ipv6" else "noipv6"}
         mtu 1492
         mru 1492
         lcp-echo-interval 10
@@ -52,11 +52,24 @@ in
       startLimitIntervalSec = 0;
       serviceConfig = {
         RestartSec = lib.mkForce "10s";
-        # IPCP is ready. Both peers may have the same IP, so route by device.
-        ExecStartPost = [
-          "${ip} route replace table ${toString link.table} default dev ${link.interface}"
-          "${ip} route replace default dev ${link.interface} metric ${toString link.metric}"
-        ];
+        # up_sdnotify fires on the first NCP. On WAN1 IPv6CP can beat IPCP.
+        ExecStartPost =
+          lib.optional (name == "wan1") (
+            pkgs.writeShellScript "wait-wan1-ipcp" ''
+              for _ in {1..100}; do
+                if [[ -n "$(${ip} -o addr show dev ${link.interface} scope global)" ]]; then
+                  exit 0
+                fi
+                ${pkgs.coreutils}/bin/sleep 0.1
+              done
+              echo 'Timed out waiting for WAN1 IPCP' >&2
+              exit 1
+            ''
+          )
+          ++ [
+            "${ip} route replace table ${toString link.table} default dev ${link.interface}"
+            "${ip} route replace default dev ${link.interface} metric ${toString link.metric}"
+          ];
       };
     }
   ) peers;

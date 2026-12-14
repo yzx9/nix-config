@@ -5,6 +5,7 @@ let
   network = router + "/networking_nixos";
   inherit (import (network + "/_topology.nix")) uplinks;
   secretDir = "/run/test-pppoe";
+  delegated = "2001:db8:da00::";
 in
 {
   name = "cvcd-router0-ecmp";
@@ -26,6 +27,7 @@ in
       virtualisation.vlans = [ ];
       virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
       services.openssh.enable = true;
+      services.cvcd-router.advertiseIPv6 = true;
       systemd.network.wait-online.enable = false;
       environment.systemPackages = [
         pkgs.netcat-openbsd
@@ -44,7 +46,7 @@ in
       '';
 
       # The two access concentrators use the same peer address and public IPs,
-      # but separate CHAP credentials, disjoint client pools and no LAN route.
+      # but separate CHAP credentials, disjoint client pools and no IPv4 LAN route.
       environment.etc."ppp/chap-secrets" = {
         mode = "0600";
         text = ''
@@ -54,11 +56,15 @@ in
       };
       environment.etc."ppp/ac-options".text = ''
         require-chap
-        noipv6
         lcp-echo-interval 2
         lcp-echo-failure 3
         mtu 1492
         mru 1492
+      '';
+      # IPv6CP, not service startup or IPCP, makes the PPP link-local usable.
+      environment.etc."ppp/ac-ipv6-up".source = pkgs.writeShellScript "ac-ipv6-up" ''
+        ${pkgs.iproute2}/bin/ip -6 route replace ${delegated}/64 dev "$1"
+        ${pkgs.python3}/bin/python ${./cvcd-router0-isp.py} "$1" ${delegated} >/run/cpe1/isp.log 2>&1 &
       '';
       systemd.services.test-links = {
         wantedBy = [ "multi-user.target" ];
@@ -135,14 +141,17 @@ in
             }
           }
           EOF
-            printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n' "$1" "$1" > "/run/ac$1"
+            printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n%s\n' "$1" "$1" "$3" > "/run/ac$1"
             printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "${secretDir}/pppoe-wan$1"
             ip netns exec "cpe$1" ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
               -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
               -O "/run/ac$1" -L 192.0.2.1 -R "$2" -N 32 &
           }
-          concentrator 1 192.0.2.2
-          concentrator 2 192.0.2.130
+          concentrator 1 192.0.2.2 '+ipv6 ipv6-up-script /etc/ppp/ac-ipv6-up'
+          concentrator 2 192.0.2.130 noipv6
+          ip -n cpe1 -6 addr add 2001:db8:ffff::1/128 dev lo
+          ip netns exec cpe1 python -m http.server 8080 --bind 2001:db8:ffff::1 \
+            --directory /run/cpe1 2>/run/cpe1/http6.log &
           # Both R6S ports and both clients share the same company switch.
           ip netns add company
           ip -n company link set lo up
@@ -156,12 +165,15 @@ in
             ip netns add "$1"
             ip -n company link add "$1" type veth peer name eth0 netns "$1"
             ip -n "$1" link set lo up
+            # Passive clients: wait for an unsolicited multicast advertisement.
+            ip netns exec "$1" ${pkgs.procps}/bin/sysctl -qw net.ipv6.conf.eth0.router_solicitations=0
             ip -n "$1" link set eth0 up
             ip -n "$1" addr add "10.6.141.$2/24" dev eth0
             ip -n "$1" route add default via "10.6.141.$3"
           }
           client client 10 254
           client client2 11 253
+          ip netns exec client python -m http.server 8081 --bind :: --directory /run/cpe1 &
           for port in lan1 usb client client2; do
             ip -n company link set "$port" master br0
             ip -n company link set "$port" up
@@ -172,6 +184,8 @@ in
           table bridge paths {
             chain check {
               type filter hook prerouting priority filter; policy accept;
+              icmpv6 type nd-router-advert ip6 daddr != ff02::1 drop
+              iifname "usb" icmpv6 type nd-router-advert counter
               iifname "usb" ip daddr 10.6.141.10 drop
               iifname "lan1" ip daddr 10.6.141.11 drop
               iifname "usb" ip saddr 10.6.141.10 ip daddr 10.6.18.165 drop
@@ -186,6 +200,7 @@ in
   testScript = ''
     from datetime import timedelta
     from functools import partial
+    from ipaddress import IPv6Interface, IPv6Network
 
     wait = partial(router.wait_until_succeeds, timeout=timedelta(minutes=1))
     tables = {1: ${toString uplinks.wan1.table}, 2: ${toString uplinks.wan2.table}}
@@ -233,6 +248,27 @@ in
             assert "peer 192.0.2.1" in addr, addr
             src = addr.split()[3].split('/')[0]
             router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table {table}'")
+
+    with subtest("only WAN1 learns an upstream RA and delegates a /64 for passive SLAAC through LAN1"):
+        wait("ip -6 route show default proto ra | grep -w 'dev ppp-wan1'")
+        assert not router.succeed("ip -6 -o addr show dev ppp-wan2").strip()
+        addr = "ip -n client -6 -o addr show dev eth0 scope global dynamic -tentative"
+        wait(addr + " | grep -w inet6")
+        client = IPv6Interface(router.succeed(addr).split()[3])
+        assert client.network == IPv6Network("${delegated}/64"), client
+        lan = router.succeed("ip -6 -o addr show dev enP4p65s0 scope link -tentative").split()[3].split('/')[0]
+        wait(f"ip -n client -6 route show default proto ra | grep -Fw 'via {lan} dev eth0'")
+        router.succeed("ip netns exec company nft list chain bridge paths check | grep -w 'counter packets 0'")
+        for ns in ("host1", "host2"):
+            assert not router.succeed(f"ip -n {ns} -6 -o addr show scope global").strip()
+            assert not router.succeed(f"ip -n {ns} -6 route show default").strip()
+
+    with subtest("AC1 sees the SLAAC source unchanged but cannot initiate a connection back"):
+        wait(f"ip netns exec client curl -g6fsS --noproxy '*' --max-time 3 --interface {client.ip} "
+             "'http://[2001:db8:ffff::1]:8080/who' | grep -Fx cpe1")
+        router.succeed(f"grep -F '{client.ip} - - [' /run/cpe1/http6.log",
+                       f"nc -6 -z -w 2 {client.ip} 8081")
+        router.fail(f"ip netns exec cpe1 nc -6 -z -w 2 -s 2001:db8:ffff::1 {client.ip} 8081")
 
     host_ips = {}
     with subtest("hosts on both access networks get DHCP leases and reach company networks without return routes"):

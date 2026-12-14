@@ -65,6 +65,41 @@ the remaining defaults prefer WAN1. Carrier loss triggers a redial. If a switch 
 the Ethernet link up when a modem disconnects, PPP relies on LCP echoes to
 detect the loss. This is not an Internet probe.
 
+## WAN1 IPv6 commissioning
+
+The first deployment only requests IPv6 on `ppp-wan1`. It does not advertise
+anything on the company switch. Use a wired company SSH session and expect a
+WAN1 redial. Check that **both** IPv4 defaults and the ECMP route recover:
+
+```sh
+ip -4 route show default
+ip -6 addr show dev ppp-wan1 scope link
+ip -6 route show default
+networkctl --no-pager status ppp-wan1
+ip -6 route show proto dhcp
+```
+
+Check three independent results: a link-local address after IPv6CP, a default
+route over `ppp-wan1` and an actual delegated prefix. The delegated prefix can
+appear as an `unreachable` aggregate until a downstream subnet is assigned.
+If in doubt, capture on `ppp-wan1` (not its Ethernet device) during a renewal:
+
+```sh
+nix-shell -p tcpdump --run 'sudo "$(command -v tcpdump)" -ni ppp-wan1 -s0 -vvv "udp port 546 or udp port 547"'
+```
+
+In a second session, run `sudo networkctl renew ppp-wan1`. Look for an IA_PD
+prefix of length 64 or shorter with a positive valid lifetime in a DHCPv6
+**Reply**. Neither IPv6CP nor a WAN address is proof of delegation. A PPP
+link with only a link-local address can still route a delegated prefix.
+
+Only after checking the uplink and authorizing multicast RA on the company
+switch, set `host.services.cvcd-router.advertiseIPv6 = true;` alongside
+`config.host` in `hosts/cvcd-router0/default.nix` and rebuild. LAN1 advertises
+one dynamic /64 to the entire link, including clients that do not use either
+R6S IPv4 gateway. Verify a LAN client's address, default via LAN1's link-local
+address and a real IPv6 request. WAN2 is IPv4-only; ECMP is not IPv6 failover.
+
 ## R6S interrupt affinity
 
 `router-irq-affinity.timer` pins WAN1, LAN1, WAN2 and the `company-usb` host
