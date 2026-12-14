@@ -1,8 +1,8 @@
-inputs:
+{ nixpkgs, ... }@inputs:
 
 let
+  inherit (nixpkgs) lib;
   inherit (import ../_shared.nix) user_yzx9 mkNetworkingLabWireless;
-  wifi = mkNetworkingLabWireless "wlan0" "10.6.141.239";
 in
 inputs.self.lib.mkNixosRpiConfiguration {
   dir = ./.;
@@ -14,11 +14,18 @@ inputs.self.lib.mkNixosRpiConfiguration {
   };
 
   host = {
-    networking = wifi // {
-      useDHCP = false;
-      interfaces = wifi.interfaces // {
-        end0.useDHCP = true;
-      };
-    };
+    networking = lib.mkMerge [
+      {
+        interfaces.end0.useDHCP = true;
+      }
+
+      # Backup static IP configuration for wireless interface
+      (mkNetworkingLabWireless {
+        interface = "wlan0";
+        address = "10.6.141.239";
+        # Static routes don't inherit dhcpcd's wireless metric. Prefer wired DHCP.
+        routeOptions.metric = "3000";
+      })
+    ];
   };
 }

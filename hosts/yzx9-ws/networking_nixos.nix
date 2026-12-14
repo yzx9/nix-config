@@ -7,7 +7,10 @@ let
 in
 {
   networking = lib.mkMerge [
-    (mkNetworkingLab "enp2s0" "10.6.141.235")
+    (mkNetworkingLab {
+      interface = "enp2s0";
+      address = "10.6.141.235";
+    })
 
     {
       firewall = {

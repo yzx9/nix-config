@@ -20,6 +20,9 @@ inputs.self.lib.mkNixosRpiConfiguration {
   };
 
   host = {
-    networking = mkNetworkingLab "end0" "10.6.141.234";
+    networking = mkNetworkingLab {
+      interface = "end0";
+      address = "10.6.141.234";
+    };
   };
 }

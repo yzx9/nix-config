@@ -5,7 +5,10 @@ let
 in
 {
   networking = lib.mkMerge [
-    (mkNetworkingLab "br0" "10.6.141.236")
+    (mkNetworkingLab {
+      interface = "br0";
+      address = "10.6.141.236";
+    })
 
     {
       bridges.br0.interfaces = [

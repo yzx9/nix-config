@@ -10,36 +10,45 @@ let
     "8.8.8.8"
   ];
 
-  mkNetworkingLab = interface: address: {
-    inherit nameservers;
+  mkNetworkingLab =
+    {
+      interface,
+      address,
+      routeOptions ? { },
+    }:
+    {
+      inherit nameservers;
 
-    useDHCP = false;
-
-    interfaces.${interface} = {
       useDHCP = false;
 
-      ipv4.addresses = [
-        {
-          inherit address;
-          prefixLength = 24;
-        }
-      ];
+      interfaces.${interface} = {
+        useDHCP = false;
 
-      # Send company traffic directly to its gateway instead of hairpinning through LAN1.
-      ipv4.routes = [
-        {
-          address = "10.6.0.0";
-          prefixLength = 16;
-          via = "10.6.141.1";
-        }
-      ];
-    };
+        ipv4 = {
+          addresses = [
+            {
+              inherit address;
+              prefixLength = 24;
+            }
+          ];
 
-    defaultGateway = {
-      inherit interface;
-      address = "10.6.141.254";
+          routes = [
+            # Send company traffic directly to its gateway instead of hairpinning through LAN1.
+            {
+              address = "10.6.0.0";
+              prefixLength = 16;
+              via = "10.6.141.1";
+            }
+            {
+              address = "0.0.0.0";
+              prefixLength = 0;
+              via = "10.6.141.254";
+              options = routeOptions;
+            }
+          ];
+        };
+      };
     };
-  };
 in
 {
   user_yzx9 = {
@@ -56,8 +65,8 @@ in
   inherit mkNetworkingLab;
 
   mkNetworkingLabWireless =
-    interface: address:
-    (mkNetworkingLab interface address)
+    { interface, ... }@args:
+    (mkNetworkingLab args)
     // {
       wireless = {
         enable = true;
