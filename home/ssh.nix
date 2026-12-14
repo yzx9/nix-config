@@ -56,11 +56,10 @@ in
           ServerAliveCountMax = 3;
         };
 
-        "github.com ssh.github.com" =
-          lib.mkIf config.my.proxy.socks5Port != null {
-            ProxyCommand = "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
-            TCPKeepAlive = "yes";
-          };
+        "github.com ssh.github.com" = lib.mkIf (config.my.proxy.socks5Port != null) {
+          ProxyCommand = "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
+          TCPKeepAlive = "yes";
+        };
 
         "github.com" = {
           HostName = "github.com";
@@ -77,7 +76,7 @@ in
 
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
-        "yzx9-pie-lan".HostName = "10.6.141.236";
+        "yzx9-pie-lan".HostName = "10.6.141.239";
         "yzx9-r6s-lan".HostName = "10.6.141.236";
 
         "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";

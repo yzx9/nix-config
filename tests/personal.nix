@@ -23,23 +23,24 @@ let
     assert
       c.services.openssh.enable && c.users.users.${c.my.user.name}.openssh.authorizedKeys.keyFiles != [ ];
     true;
-  # A non-personal host may still enable trusted/daily tools without our accounts.
+  # Non-personal hosts may use daily tools, but cannot be trusted.
   router = systems.cvcd-router0;
   user = router.config.my.user.name;
-  shared =
+  routerHome =
+    host:
     (router.extendModules {
-      modules = [
-        {
-          home-manager.users.${user}.my.host = {
-            trusted = true;
-            daily = true;
-            dev.ai.enable = true;
-          };
-        }
-      ];
+      modules = [ { home-manager.users.${user}.my.host = host; } ];
     }).config.home-manager.users.${user};
+  shared = routerHome {
+    daily = true;
+    dev.ai.enable = true;
+  };
+  invalid = routerHome { trusted = true; };
 in
 assert matches "cvcd-router0" false && matches "yzx9-r6s" true;
+assert builtins.any (
+  a: !a.assertion && a.message == "my.host.trusted requires my.host.personal to be true."
+) invalid.assertions;
 assert builtins.all (key: !(builtins.hasAttr key shared.age.secrets)) [
   "id-auth"
   "id-github"
