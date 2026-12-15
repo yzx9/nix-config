@@ -17,8 +17,4 @@ inputs.self.lib.mkHomeConfiguration {
 
     proxy.httpPublic = "http://10.6.141.234:12345";
   };
-
-  home.imports = [
-    ./nex.nix
-  ];
 }
