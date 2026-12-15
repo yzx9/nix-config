@@ -11,13 +11,23 @@
       systemd.network.wait-online.enable = false;
       environment.systemPackages = [ pkgs.netcat-openbsd ];
 
-      # Each CPE offers the same single lease and serves the SAME public IPs,
-      # but returns its own name. Neither has a route back to the campus LAN
-      # or transit subnet, so a successful TCP exchange also exercises NAT.
+      # WAN1 provides DHCP, WAN2 a real PPPoE concentrator with test-only CHAP.
+      # Both serve the same public IPs, without a return route to the LAN.
+      environment.etc."ppp/chap-secrets" = {
+        mode = "0600";
+        text = "subscriber ac test-password *\n";
+      };
+      environment.etc."ppp/ac-options".text = ''
+        name ac
+        require-chap
+        noipv6
+        mtu 1492
+        mru 1492
+      '';
       systemd.services.test-links = {
         wantedBy = [ "multi-user.target" ];
         after = [ "systemd-networkd.service" ];
-        before = [ "cm-wan2.service" ];
+        before = [ "pppd-wan2.service" ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -36,17 +46,23 @@
             ip -n "$1" addr add "$3" dev eth0
           }
           cpe() {
-            endpoint "$1" "$2" 192.168.1.1/24
+            endpoint "$1" "$2" "$3"
             ip -n "$1" route add local 198.51.100.0/24 dev lo
-            ip netns exec "$1" dnsmasq --port=0 --interface=eth0 --bind-interfaces \
-              --dhcp-authoritative --no-ping --dhcp-range=192.168.1.3,192.168.1.3,1h \
-              --dhcp-leasefile=/run/"$1".leases --pid-file=/run/"$1".pid
             mkdir -p /run/"$1"
             printf '%s\n' "$1" > /run/"$1"/who
             ip netns exec "$1" python -m http.server 8080 --bind 0.0.0.0 --directory /run/"$1" &
           }
-          cpe cpe1 enP3p49s0
-          cpe cpe2 end0
+          cpe cpe1 enP3p49s0 192.168.1.1/24
+          ip netns exec cpe1 dnsmasq --port=0 --interface=eth0 --bind-interfaces \
+            --dhcp-authoritative --no-ping --dhcp-range=192.168.1.3,192.168.1.3,1h \
+            --dhcp-leasefile=/run/cpe1.leases --pid-file=/run/cpe1.pid
+          cpe cpe2 end0 192.168.2.1/24
+          ip netns exec cpe2 python -m http.server 80 --bind 192.168.2.1 --directory /run/cpe2 &
+          ip netns exec cpe2 ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
+            -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
+            -O /etc/ppp/ac-options -L 192.0.2.1 -R 192.0.2.2 &
+          mkdir -p /run/agenix
+          printf 'user subscriber\npassword test-password\n' > /run/agenix/pppoe-wan2
           endpoint client enP4p65s0 10.6.141.10/24
           ip -n client route add default via 10.6.141.254
           endpoint campus campus-usb 10.6.141.1/24
@@ -61,7 +77,7 @@
 
     wait = partial(router.wait_until_succeeds, timeout=timedelta(minutes=1))
     wan1 = "via 192.168.1.1 dev enP3p49s0"
-    wan2 = "via 172.31.255.254 dev to-wan2"
+    wan2 = "dev ppp-wan2"
     default = "ip -4 -o route show default"
     managed = default + " | grep -w 'metric 100'"
     both = managed + f" | grep -Fw 'nexthop {wan1} weight 1' | grep -Fw 'nexthop {wan2} weight 1'"
@@ -77,23 +93,40 @@
     router.start()
     router.wait_for_unit("multi-user.target")
     router.wait_for_unit("test-links.service")
-    router.wait_for_unit("cm-wan2.service")
+    router.wait_for_unit("pppd-wan2.service")
 
-    with subtest("ECMP starts at boot with identical DHCP leases in separate routing domains"):
+    with subtest("ECMP starts with WAN1 DHCP and WAN2 PPPoE"):
         router.succeed("systemctl is-active cm-ecmp.timer")
-        router.fail("ip link show dev end0")
+        router.succeed("ip link show dev end0")
         wait("ip -4 -o addr show dev enP3p49s0 | grep -F '192.168.1.3/24'")
-        wait("ip -n cm-wan2 -4 -o addr show dev end0 | grep -F '192.168.1.3/24'")
+        wait("ip -4 -o addr show dev end0 | grep -F '192.168.2.2/24'")
         wait(default + f" | grep -F '{wan1}' | grep -w dhcp")
-        wait("ip -n cm-wan2 route show default | grep -F 'via 192.168.1.1 dev end0'")
-        router.succeed("ip -4 -o addr show dev to-wan2 | grep -F '172.31.255.253/30'",
-                       "ip -n cm-wan2 -4 -o addr show dev to-root | grep -F '172.31.255.254/30'")
+        wait("ip -4 route show table 10002 default | grep -F 'dev ppp-wan2'")
+        router.succeed("ip link show ppp-wan2 | grep -F 'mtu 1492'")
+        router.fail("ip link show dev to-wan2", "ip netns list | grep -w cm-wan2")
+        wait(both)
+        wait("ip -4 rule show pref 18103 | grep -w 10002")
+        router.succeed("ip -4 route get 198.51.100.42 from 192.168.1.3 | grep -w enP3p49s0")
+
+    with subtest("no credentials: WAN1 only, modem reachable only from the router"):
+        modem = "curl -4fsS --noproxy '*' --max-time 3 http://192.168.2.1/who"
+        router.succeed("mv /run/agenix/pppoe-wan2 /run/test-credentials",
+                       "systemctl restart pppd-wan2.service")
+        wait("! " + managed)
+        router.fail("systemctl is-active pppd-wan2.service")
+        router.fail("ip -4 route show table 10002 default 2>/dev/null | grep -q .")
+        only_path("cpe1")
+        assert router.succeed(modem).strip() == "cpe2"
+        router.fail("ip netns exec client " + modem)
+        router.succeed("mv /run/test-credentials /run/agenix/pppoe-wan2",
+                       "systemctl start pppd-wan2.service")
         wait(both)
 
     with subtest("pausing ECMP restores WAN1 before the targeted WAN2 test"):
         router.succeed("systemctl stop cm-ecmp.timer")
         wait("! " + managed)
         wait("! ip -4 rule show pref 18102 | grep -q .")
+        wait("! ip -4 rule show pref 18103 | grep -q .")
         only_path("cpe1")
 
     with subtest("canary rule steers only one LAN pair and survives a WAN2 service restart"):
@@ -102,9 +135,9 @@
         assert router.succeed(fetch("client", 42)).strip() == "cpe2"
         assert router.succeed(fetch("client", 43)).strip() == "cpe1"
         assert router.succeed(fetch("router", 42)).strip() == "cpe1"
-        router.succeed("systemctl restart cm-wan2.service")
-        router.fail("ip link show dev end0")
-        wait("ip -n cm-wan2 -4 -o addr show dev end0 | grep -F '192.168.1.3/24'")
+        router.succeed("systemctl restart pppd-wan2.service")
+        router.succeed("ip link show dev end0")
+        wait("ip -4 -o addr show dev end0 | grep -F '192.168.2.2/24'")
         wait(fetch("client", 42) + " | grep -Fx cpe2")
         router.succeed("ip -4 rule del " + canary)
         only_path("cpe1")
@@ -136,19 +169,26 @@
     with subtest("management port is reachable from LAN, not from either modem"):
         router.wait_for_unit("sshd.service")
         router.succeed("ip netns exec client nc -z -w 2 10.6.141.254 22")
+        ppp_ip = router.succeed("ip -o -4 addr show dev ppp-wan2").split()[3].split('/')[0]
+        router.succeed(f"ip -4 route get 198.51.100.42 from {ppp_ip} | grep -w 'table 10002'")
         router.fail("ip netns exec cpe1 nc -z -w 2 192.168.1.3 22",
-                    "ip netns exec cm-wan2 nc -z -w 2 172.31.255.253 22",
+                    "ip netns exec cpe2 nc -z -w 2 192.168.2.2 22",
+                    f"ip netns exec cpe2 nc -z -w 2 {ppp_ip} 22",
                     "ip netns exec campus nc -z -w 2 10.6.141.253 22")
-        # Target the root listener through WAN2, not the namespace's empty port 22.
-        router.succeed("ip -n cpe2 route add 172.31.255.253/32 via 192.168.1.3")
-        router.fail("ip netns exec cpe2 nc -z -w 2 172.31.255.253 22")
-        router.succeed("ip -n cpe2 route del 172.31.255.253/32")
+
+    with subtest("PPP exit with carrier still up falls back to WAN1 and redials"):
+        router.succeed("systemctl kill -s SIGTERM pppd-wan2.service")
+        wait("! " + managed)
+        assert router.succeed(modem).strip() == "cpe2"
+        wait(both)
 
     with subtest("WAN2 carrier loss leaves only the ordinary WAN1 DHCP default; recovery restores ECMP"):
         router.succeed("ip -n cpe2 link set eth0 down")
         wait("! " + managed)
         router.succeed(default + f" | grep -F '{wan1}' | grep -w dhcp")
         only_path("cpe1")
+        router.wait_until_succeeds("! ip -4 route show table 10002 default 2>/dev/null | grep -q .",
+                                   timeout=timedelta(seconds=10))
         router.succeed("ip -n cpe2 link set eth0 up")
         wait(both)
 
@@ -171,6 +211,7 @@
         # systemctl returns when the timer stops; its PartOf cleanup can still be running.
         wait("! " + managed)
         wait("! ip -4 rule show pref 18102 | grep -q .")
+        wait("! ip -4 rule show pref 18103 | grep -q .")
         only_path("cpe1")
   '';
 }

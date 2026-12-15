@@ -4,8 +4,7 @@ let
   lan1 = "enP4p65s0"; # Case LAN1: campus clients
   lan2 = "campus-usb"; # USB adapter: campus uplink
   wan1 = "enP3p49s0"; # Case WAN: China Mobile 1, DHCPv4
-  wan2 = "end0"; # Case LAN2: China Mobile 2, inside cm-wan2
-  transit = "to-wan2"; # Host end of the isolated WAN2 link
+  wan2 = "ppp-wan2"; # China Mobile 2, PPPoE over end0
   usbAddress = "10.6.141.253";
   gateway = "10.6.141.1";
   clients = "10.6.141.0/24";
@@ -21,22 +20,25 @@ in
     useNetworkd = true;
     useDHCP = false;
 
-    nat = {
-      enable = true;
-      internalInterfaces = [ lan1 ];
-      externalInterface = wan1;
-    };
-
     nftables.enable = true;
     nftables.tables.campus-forward = {
       family = "ip";
       content = ''
         chain forward {
           type filter hook forward priority filter; policy drop;
+          # Keep WAN2 management local even when end0 loses carrier.
+          ip daddr 192.168.2.0/24 drop
+          # PPPoE MTU 1492 minus IPv4/TCP headers; never raise a smaller MSS.
+          oifname "${wan2}" tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
+          iifname "${wan2}" tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
           # Campus replies can return directly from .1 to the client.
           iifname "${lan1}" oifname { "${lan2}", "${lan1}" } ip saddr ${clients} ip daddr ${campus} accept
-          iifname "${lan1}" oifname { "${wan1}", "${transit}" } ip saddr ${clients} ip daddr != ${campus} accept
-          iifname { "${wan1}", "${transit}" } oifname "${lan1}" ip daddr ${clients} ct state established,related accept
+          iifname "${lan1}" oifname { "${wan1}", "${wan2}" } ip saddr ${clients} ip daddr != ${campus} accept
+          iifname { "${wan1}", "${wan2}" } oifname "${lan1}" ip daddr ${clients} ct state established,related accept
+        }
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          iifname "${lan1}" oifname { "${wan1}", "${wan2}" } ip saddr ${clients} masquerade
         }
       '';
     };
@@ -45,7 +47,7 @@ in
     firewall.extraReversePathFilterRules = ''
       iifname "${lan1}" ip saddr ${campus} ip daddr 10.6.141.254 accept
       iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
-      iifname { "${wan1}", "${transit}" } ct state established,related accept
+      iifname { "${wan1}", "${wan2}" } ct state established,related accept
     '';
     firewall.interfaces = lib.genAttrs [ lan1 "tailscale0" ] (_: {
       allowedTCPPorts = [ 22 ];
@@ -69,9 +71,10 @@ in
         ]
     )
     // {
+      "net.ipv4.ip_forward" = 1;
       "net.ipv4.fib_multipath_hash_policy" = 0; # Hash the L3 address pair, not TCP/UDP ports.
       "net.ipv4.conf.${wan1}.rp_filter" = 2;
-      "net.ipv4.conf.${transit}.rp_filter" = 2;
+      "net.ipv4.conf.${wan2}.rp_filter" = 2;
     };
 
   systemd.network.links."10-campus-usb" = {
@@ -144,12 +147,12 @@ in
           Type = "unreachable";
           Metric = 32760;
         }
+        {
+          Destination = "192.168.2.0/24";
+          Type = "unreachable";
+          Metric = 32760;
+        }
       ];
-    };
-
-    "10-cm-unmanaged" = {
-      matchConfig.Name = "${wan2} ${transit}";
-      linkConfig.Unmanaged = true;
     };
   };
 }

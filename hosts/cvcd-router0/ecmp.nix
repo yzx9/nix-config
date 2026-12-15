@@ -4,7 +4,7 @@ let
   reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py}";
 in
 {
-  # The oneshot owns only its tagged route/rule, not networkd's DHCP default.
+  # The oneshot owns only its tagged route/rules, not networkd's defaults.
   systemd.network.config.networkConfig = {
     ManageForeignRoutes = false;
     ManageForeignRoutingPolicyRules = false;
@@ -18,12 +18,6 @@ in
       Table = 254;
       SuppressPrefixLength = 0;
       Priority = 18100;
-    }
-    {
-      From = "172.31.255.253/32";
-      IncomingInterface = "lo";
-      Table = 10002;
-      Priority = 18101;
     }
   ];
 
@@ -47,7 +41,10 @@ in
       "cm-ecmp-lifetime.service"
       "systemd-networkd.service"
     ];
-    path = [ pkgs.iproute2 ];
+    path = [
+      pkgs.iproute2
+      pkgs.systemd
+    ];
     serviceConfig = {
       Type = "oneshot";
       ExecStart = reconcile;
@@ -55,7 +52,7 @@ in
   };
 
   systemd.timers.cm-ecmp = {
-    description = "Track DHCP/carrier changes on both mobile uplinks";
+    description = "Track WAN1 DHCP and WAN2 PPPoE/carrier changes";
     wantedBy = [ "timers.target" ];
     # Do not order the timer after a normal service: timers.target precedes
     # basic.target. The triggered service itself waits for the lifetime unit.

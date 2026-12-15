@@ -1,19 +1,18 @@
-"""Reconcile only our metric-100 IPv4 default and WAN1 source rule."""
+"""Reconcile our metric-100 IPv4 default and local WAN source rules."""
 
 import json
 import subprocess
 import sys
 
-WAN1, VETH, PEER = "enP3p49s0", "to-wan2", "172.31.255.254"
-NS, WAN2 = "cm-wan2", "end0"
+WAN1, WAN2, CARRIER = "enP3p49s0", "ppp-wan2", "end0"
 PROTO, METRIC = "196", 100  # private to this host
-RULE, WAN1_TABLE = 18102, 10001
+WAN1_TABLE, WAN2_TABLE = 10001, 10002
 
 
-def read(*args, ns=None, optional=False):
-    cmd = ["ip", "-j", "-N", "-details", "-4"] + (["-n", ns] if ns else []) + list(args)
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    # A device/namespace can disappear during reconfiguration.
+def read(*args, optional=False):
+    cmd = ["ip", "-j", "-N", "-details", "-4", *args]
+    p = subprocess.run(cmd, check=False, capture_output=True, text=True)
+    # A PPP device or its routing table can vanish during redial.
     if optional and p.returncode:
         return []
     p.check_returncode()
@@ -24,26 +23,59 @@ def write(*args):
     subprocess.run(["ip", "-4", *map(str, args)], check=True)
 
 
-def uplink(dev, ns=None):
-    # Check the physical device, not the veth, and require a current lease route.
-    links = read("addr", "show", "dev", dev, ns=ns, optional=True)
+def address(dev):
+    links = read("addr", "show", "dev", dev, optional=True)
     if not links or "LOWER_UP" not in links[0]["flags"]:
         return None
-    addresses = [a["local"] for a in links[0]["addr_info"] if str(a["scope"]) == "0"]
-    for r in read(
-        "route", "show", "table", "main", "exact", "0.0.0.0/0", ns=ns, optional=True
-    ):
-        if r.get("dev") != dev or not addresses or not r.get("gateway"):
-            continue
-        if ns is None and str(r.get("protocol")) != "16":  # RTPROT_DHCP
-            continue
-        return (r["gateway"], r.get("prefsrc") or addresses[0])
+    for addr in links[0]["addr_info"]:
+        if str(addr["scope"]) == "0":
+            return addr["local"]
+    return None
+
+
+def defaults(table="main"):
+    return read(
+        "route",
+        "show",
+        "table",
+        str(table),
+        "exact",
+        "0.0.0.0/0",
+        optional=table != "main",
+    )
+
+
+def dhcp_uplink():
+    local = address(WAN1)
+    if local:
+        for r in defaults():
+            if (
+                r.get("dev") == WAN1
+                and str(r.get("protocol")) == "16"
+                and r.get("gateway")
+            ):
+                return r["gateway"], r.get("prefsrc") or local
+    return None
+
+
+def ppp_address():
+    carrier = read("link", "show", "dev", CARRIER, optional=True)
+    if not carrier or "LOWER_UP" not in carrier[0]["flags"]:
+        # Don't reuse an old session if carrier returns before LCP times out.
+        if read("link", "show", "dev", WAN2, optional=True):
+            subprocess.run(
+                ["systemctl", "kill", "-s", "SIGHUP", "pppd-wan2.service"],
+                check=False,  # pppd may already have exited
+            )
+        return None
+    local = address(WAN2)
+    if local and any(r.get("dev") == WAN2 for r in defaults(WAN2_TABLE)):
+        return local
     return None
 
 
 def own_route(hops):
-    defaults = read("route", "show", "table", "main", "exact", "0.0.0.0/0")
-    current = [r for r in defaults if r.get("metric") == METRIC]
+    current = [r for r in defaults() if r.get("metric") == METRIC]
     if any(str(r.get("protocol")) != PROTO for r in current):
         raise RuntimeError("metric 100 already belongs to another default route")
     if not hops:
@@ -59,50 +91,52 @@ def own_route(hops):
     args = ["route", "replace", "default", "metric", METRIC, "proto", PROTO]
     for gw, dev, weight in hops:
         if len(hops) > 1:
-            args += ["nexthop", "via", gw, "dev", dev, "weight", weight]
-        else:
-            args += ["via", gw, "dev", dev]
+            args.append("nexthop")
+        if gw:
+            args += ["via", gw]
+        args += ["dev", dev]
+        if len(hops) > 1:
+            args += ["weight", weight]
     write(*args)
 
 
-def source_rule(address):
-    # Local sockets that already selected WAN1's lease address must not send
-    # it over the veth: that same address belongs to end0 inside the namespace.
+def source_rule(priority, table, local):
+    # Pin local sockets to the WAN whose source address they selected.
     existing = False
     for r in read("rule", "show"):
-        if r.get("priority") != RULE:
+        if r.get("priority") != priority:
             continue
-        if str(r.get("protocol")) != PROTO or str(r.get("table")) != str(WAN1_TABLE):
-            raise RuntimeError("WAN1 source-rule priority already in use")
-        if r["src"].removesuffix("/32") == address:
+        if str(r.get("protocol")) != PROTO or str(r.get("table")) != str(table):
+            raise RuntimeError(f"source-rule priority {priority} already in use")
+        if r["src"].removesuffix("/32") == local:
             existing = True
         else:
             write(
                 "rule",
                 "del",
                 "pref",
-                RULE,
+                priority,
                 "iif",
                 "lo",
                 "from",
                 r["src"],
                 "table",
-                WAN1_TABLE,
+                table,
                 "protocol",
                 PROTO,
             )
-    if address and not existing:
+    if local and not existing:
         write(
             "rule",
             "add",
             "pref",
-            RULE,
+            priority,
             "iif",
             "lo",
             "from",
-            address,
+            local,
             "table",
-            WAN1_TABLE,
+            table,
             "protocol",
             PROTO,
         )
@@ -111,17 +145,18 @@ def source_rule(address):
 def main():
     if sys.argv[1:] == ["reset"]:
         own_route([])
-        source_rule(None)
+        source_rule(18102, WAN1_TABLE, None)
+        source_rule(18103, WAN2_TABLE, None)
         return
-    primary, secondary = uplink(WAN1), uplink(WAN2, NS)
-    source_rule(primary[1] if primary else None)
-    # WAN1's independent DHCP default remains intact in every state. Install
-    # a preferred default only if WAN2 can actually be used.
+    primary, secondary = dhcp_uplink(), ppp_address()
+    source_rule(18102, WAN1_TABLE, primary[1] if primary else None)
+    source_rule(18103, WAN2_TABLE, secondary)
+    # WAN1 retains its independent DHCP fallback. PPP has no Ethernet gateway.
     hops = []
     if secondary:
         if primary:
             hops.append((primary[0], WAN1, 1))
-        hops.append((PEER, VETH, 1))
+        hops.append((None, WAN2, 1))
     own_route(hops)
 
 

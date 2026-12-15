@@ -3,6 +3,8 @@ let
   system_yzx9-pie = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5HjkKiblYJQT4izKD/DeSUU3+jhMUKjttHddIIceVs root@yzx9-pie";
   system_yzx9-rpi5 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEjQ6nQg6e154adDPnYj0bW9uCwE2k3rkWKwO2C18Ath root@yzx9-rpi5";
   system_yzx9-ws = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDxJAOqmvqV1hO39/E7SCzHI3xwqHfhNt4MWXKYYZ12m root@nixos";
+  # Dedicated recipient: do not include the shared router in all_keys.
+  system_cvcd-router0 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIERgaiUY8W/0HvFE9Qw2Yrl59LSaatiwiwEKj9EzR9CQ root@cvcd-router0";
   systems = [
     system_yzx9-mbp
     system_yzx9-ws
@@ -53,6 +55,8 @@ in
   "xray.json.age".publicKeys = all_keys;
   "xray_darwin.json.age".publicKeys = all_keys;
   "xray_linux.json.age".publicKeys = all_keys;
+
+  "pppoe-wan2.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
 
   # trusted only
   "id-git.age".publicKeys = trusted;
