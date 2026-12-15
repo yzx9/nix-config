@@ -2,12 +2,10 @@
 
 Leave WAN1 on DHCP. Both uplinks run directly on the router. WAN2 uses PPPoE
 on `end0`, with `192.168.2.2/24` for managing the bridged modem at `192.168.2.1`
-(LAN DHCP and RA off). Management works without a PPP session. LAN forwarding
-to the modem is blocked; access its web interface through an SSH tunnel:
-
-```sh
-ssh -N -L 127.0.0.1:8080:192.168.2.1:80 cvcd-router0
-```
+(LAN DHCP and RA off). Clients on `10.6.141.0/24` using this router can reach
+`192.168.1.1` (WAN1) and `192.168.2.1` (WAN2) directly. WAN2 management allows
+HTTP, HTTPS and ping via `end0` even without a PPP session. Masquerading lets
+the modem reply without a route to the LAN.
 
 ## Provisioning
 

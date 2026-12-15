@@ -57,7 +57,10 @@
             --dhcp-authoritative --no-ping --dhcp-range=192.168.1.3,192.168.1.3,1h \
             --dhcp-leasefile=/run/cpe1.leases --pid-file=/run/cpe1.pid
           cpe cpe2 end0 192.168.2.1/24
+          ip netns exec cpe1 python -m http.server 80 --bind 192.168.1.1 --directory /run/cpe1 &
           ip netns exec cpe2 python -m http.server 80 --bind 192.168.2.1 --directory /run/cpe2 &
+          # Only TCP reachability is tested on the HTTPS port.
+          ip netns exec cpe2 python -m http.server 443 --bind 192.168.2.1 --directory /run/cpe2 &
           ip netns exec cpe2 ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
             -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
             -O /etc/ppp/ac-options -L 192.0.2.1 -R 192.0.2.2 &
@@ -108,8 +111,17 @@
         wait("ip -4 rule show pref 18103 | grep -w 10002")
         router.succeed("ip -4 route get 198.51.100.42 from 192.168.1.3 | grep -w enP3p49s0")
 
-    with subtest("no credentials: WAN1 only, modem reachable only from the router"):
+    with subtest("LAN reaches both modems, but only management ports and ping on WAN2"):
         modem = "curl -4fsS --noproxy '*' --max-time 3 http://192.168.2.1/who"
+        client = "ip netns exec client "
+        assert router.succeed(client + modem.replace("192.168.2.1", "192.168.1.1")).strip() == "cpe1"
+        assert router.succeed(client + modem).strip() == "cpe2"
+        router.succeed(client + "ping -c 1 -W 2 192.168.2.1",
+                       client + "nc -z -w 2 192.168.2.1 443",
+                       "nc -z -w 2 192.168.2.1 8080")
+        router.fail(client + "nc -z -w 2 192.168.2.1 8080")
+
+    with subtest("no credentials: WAN1 only, WAN2 modem still reachable from LAN"):
         router.succeed("mv /run/agenix/pppoe-wan2 /run/test-credentials",
                        "systemctl restart pppd-wan2.service")
         wait("! " + managed)
@@ -117,7 +129,7 @@
         router.fail("ip -4 route show table 10002 default 2>/dev/null | grep -q .")
         only_path("cpe1")
         assert router.succeed(modem).strip() == "cpe2"
-        router.fail("ip netns exec client " + modem)
+        assert router.succeed(client + modem).strip() == "cpe2"
         router.succeed("mv /run/test-credentials /run/agenix/pppoe-wan2",
                        "systemctl start pppd-wan2.service")
         wait(both)

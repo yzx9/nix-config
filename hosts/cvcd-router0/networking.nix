@@ -5,6 +5,7 @@ let
   lan2 = "campus-usb"; # USB adapter: campus uplink
   wan1 = "enP3p49s0"; # Case WAN: China Mobile 1, DHCPv4
   wan2 = "ppp-wan2"; # China Mobile 2, PPPoE over end0
+  modem = "192.168.2.1";
   usbAddress = "10.6.141.253";
   gateway = "10.6.141.1";
   clients = "10.6.141.0/24";
@@ -26,7 +27,10 @@ in
       content = ''
         chain forward {
           type filter hook forward priority filter; policy drop;
-          # Keep WAN2 management local even when end0 loses carrier.
+          # Reach the modem directly, never via a mobile default route.
+          iifname "${lan1}" oifname "end0" ip saddr ${clients} ip daddr ${modem} tcp dport { 80, 443 } accept
+          iifname "${lan1}" oifname "end0" ip saddr ${clients} ip daddr ${modem} icmp type echo-request accept
+          iifname "end0" oifname "${lan1}" ip saddr ${modem} ip daddr ${clients} ct state established,related accept
           ip daddr 192.168.2.0/24 drop
           # PPPoE MTU 1492 minus IPv4/TCP headers; never raise a smaller MSS.
           oifname "${wan2}" tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
@@ -39,6 +43,7 @@ in
         chain postrouting {
           type nat hook postrouting priority srcnat; policy accept;
           iifname "${lan1}" oifname { "${wan1}", "${wan2}" } ip saddr ${clients} masquerade
+          iifname "${lan1}" oifname "end0" ip saddr ${clients} ip daddr ${modem} masquerade
         }
       '';
     };
