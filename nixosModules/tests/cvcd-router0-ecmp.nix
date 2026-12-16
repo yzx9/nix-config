@@ -34,6 +34,7 @@
         };
         path = with pkgs; [
           iproute2
+          nftables
           dnsmasq
           python3
         ];
@@ -66,10 +67,42 @@
             -O /etc/ppp/ac-options -L 192.0.2.1 -R 192.0.2.2 &
           mkdir -p /run/agenix
           printf 'user subscriber\npassword test-password\n' > /run/agenix/pppoe-wan2
-          endpoint client enP4p65s0 10.6.141.10/24
-          ip -n client route add default via 10.6.141.254
-          endpoint campus campus-usb 10.6.141.1/24
+          # Both R6S ports and both clients share the same campus switch.
+          ip netns add campus
+          ip -n campus link set lo up
+          ip -n campus link add br0 type bridge
+          ip -n campus addr add 10.6.141.1/24 dev br0
           ip -n campus addr add 10.6.18.165/32 dev lo
+          ip -n campus link set br0 up
+          ip link add enP4p65s0 type veth peer name lan1 netns campus
+          ip link add campus-usb type veth peer name usb netns campus
+          client() {
+            ip netns add "$1"
+            ip -n campus link add "$1" type veth peer name eth0 netns "$1"
+            ip -n "$1" link set lo up
+            ip -n "$1" link set eth0 up
+            ip -n "$1" addr add "10.6.141.$2/24" dev eth0
+            ip -n "$1" route add default via "10.6.141.$3"
+          }
+          client client 10 254
+          client client2 11 253
+          for port in lan1 usb client client2; do
+            ip -n campus link set "$port" master br0
+            ip -n campus link set "$port" up
+          done
+          # A shared switch otherwise hides asymmetric paths. Drop replies and
+          # campus-bound requests if the router forwarded them on the wrong wire.
+          ip netns exec campus nft -f - <<'EOF'
+          table bridge paths {
+            chain check {
+              type filter hook prerouting priority filter; policy accept;
+              iifname "usb" ip daddr 10.6.141.10 drop
+              iifname "lan1" ip daddr 10.6.141.11 drop
+              iifname "usb" ip saddr 10.6.141.10 ip daddr 10.6.18.165 drop
+              iifname "lan1" ip saddr 10.6.141.11 ip daddr 10.6.18.165 drop
+            }
+          }
+          EOF
         '';
       };
     };
@@ -86,11 +119,11 @@
     both = managed + f" | grep -Fw 'nexthop {wan1} weight 1' | grep -Fw 'nexthop {wan2} weight 1'"
 
     def fetch(origin, host, options=""):
-        prefix = "ip netns exec client " if origin == "client" else ""
+        prefix = "" if origin == "router" else f"ip netns exec {origin} "
         return f"{prefix}curl -4fsS --noproxy '*' --max-time 4 {options} http://198.51.100.{host}:8080/who"
 
     def only_path(cpe):
-        for origin in ("client", "router"):
+        for origin in ("client", "client2", "router"):
             assert router.succeed(fetch(origin, 42)).strip() == cpe
 
     router.start()
@@ -111,15 +144,24 @@
         wait("ip -4 rule show pref 18103 | grep -w 10002")
         router.succeed("ip -4 route get 198.51.100.42 from 192.168.1.3 | grep -w enP3p49s0")
 
+    with subtest("campus traffic goes to .1 via each client's chosen gateway port"):
+        wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif campus-usb | grep -F 'via 10.6.141.1 dev campus-usb'")
+        router.succeed("ip -4 route get 10.6.18.165 from 10.6.141.10 iif enP4p65s0 | grep -F 'via 10.6.141.1 dev enP4p65s0'")
+        for origin in ("client", "client2"):
+            router.succeed(f"ip netns exec {origin} ping -c 1 -W 2 10.6.18.165")
+        for nic in ("all", "enP4p65s0", "campus-usb"):
+            router.succeed(f'test "$(sysctl -n net.ipv4.conf.{nic}.send_redirects)" = 0')
+
     with subtest("LAN reaches both modems, but only management ports and ping on WAN2"):
         modem = "curl -4fsS --noproxy '*' --max-time 3 http://192.168.2.1/who"
-        client = "ip netns exec client "
-        assert router.succeed(client + modem.replace("192.168.2.1", "192.168.1.1")).strip() == "cpe1"
-        assert router.succeed(client + modem).strip() == "cpe2"
-        router.succeed(client + "ping -c 1 -W 2 192.168.2.1",
-                       client + "nc -z -w 2 192.168.2.1 443",
-                       "nc -z -w 2 192.168.2.1 8080")
-        router.fail(client + "nc -z -w 2 192.168.2.1 8080")
+        for origin in ("client", "client2"):
+            prefix = f"ip netns exec {origin} "
+            assert router.succeed(prefix + modem.replace("192.168.2.1", "192.168.1.1")).strip() == "cpe1"
+            assert router.succeed(prefix + modem).strip() == "cpe2"
+            router.succeed(prefix + "ping -c 1 -W 2 192.168.2.1",
+                           prefix + "nc -z -w 2 192.168.2.1 443",
+                           "nc -z -w 2 192.168.2.1 8080")
+            router.fail(prefix + "nc -z -w 2 192.168.2.1 8080")
 
     with subtest("no credentials: WAN1 only, WAN2 modem still reachable from LAN"):
         router.succeed("mv /run/agenix/pppoe-wan2 /run/test-credentials",
@@ -129,7 +171,7 @@
         router.fail("ip -4 route show table 10002 default 2>/dev/null | grep -q .")
         only_path("cpe1")
         assert router.succeed(modem).strip() == "cpe2"
-        assert router.succeed(client + modem).strip() == "cpe2"
+        assert router.succeed("ip netns exec client2 " + modem).strip() == "cpe2"
         router.succeed("mv /run/test-credentials /run/agenix/pppoe-wan2",
                        "systemctl start pppd-wan2.service")
         wait(both)
@@ -164,7 +206,7 @@
         wait(both)
 
     with subtest("real LAN and router TCP flows traverse both WANs and stay on one path per L3 pair"):
-        for origin in ("client", "router"):
+        for origin in ("client", "client2", "router"):
             seen = {}
             for host in range(1, 65):
                 cpe = router.succeed(fetch(origin, host)).strip()
@@ -209,14 +251,18 @@
         wait(managed + f" | grep -F 'default {wan2}'")
         only_path("cpe2")
         router.succeed("ping -c 1 -W 2 10.6.18.165")
-        router.succeed("ip -n campus link set eth0 down", "ip -n client link set eth0 down")
+        router.succeed("ip -n campus link set lan1 down")
+        wait("ip route get 10.6.18.165 | grep -w campus-usb")
+        assert router.succeed(fetch("client2", 42)).strip() == "cpe2"
+        router.succeed("ip -n campus link set usb down")
         wait("! ip route get 10.6.18.165")
         assert router.succeed(fetch("router", 42)).strip() == "cpe2"
-        router.succeed("ip -n campus link set eth0 up", "ip -n client link set eth0 up",
-                       # Linux removes the simulated client's static default on admin-down.
-                       "ip -n client route replace default via 10.6.141.254", "ip -n cpe1 link set eth0 up")
+        router.succeed("ip -n campus link set lan1 up")
+        wait("ip route get 10.6.18.165 | grep -w enP4p65s0")
+        assert router.succeed(fetch("client", 42)).strip() == "cpe2"
+        router.succeed("ip -n campus link set usb up", "ip -n cpe1 link set eth0 up")
         wait(both)
-        wait(fetch("client", 42))
+        wait(fetch("client2", 42))
 
     with subtest("stopping the rollout restores DHCP without taking WAN1 offline"):
         router.succeed("systemctl stop cm-ecmp.timer")

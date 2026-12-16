@@ -1,4 +1,23 @@
-# WAN2 PPPoE rollout
+# cvcd-router0
+
+## Campus gateways
+
+Clients on `10.6.141.0/24` can select either `10.6.141.254` (LAN1) or
+`10.6.141.253` (`campus-usb`) as their IPv4 gateway. Both ports connect to
+the same campus switch; the router does not bridge them or serve campus DHCP.
+Both share the mobile ECMP route. The choice of gateway selects the campus
+cable, not a particular WAN. Neither gateway IP moves when its cable is lost.
+
+LAN1 is the main route. USB client connections carry a conntrack mark so
+replies use table 10153 and leave through USB. Traffic to other campus subnets
+is forwarded to `10.6.141.1` on the incoming port without NAT; `.1` can reply
+directly to the client. SSH access stays on LAN1 and Tailscale.
+
+The proposed Wi-Fi gateway `192.168.1.254` is **not active**. Check that it is
+unused and reserve it on modem 1 before migrating WAN1 from DHCP. Do not start
+a second DHCP server on that segment while modem 1 still serves leases.
+
+## WAN2 PPPoE rollout
 
 Leave WAN1 on DHCP. Both uplinks run directly on the router. WAN2 uses PPPoE
 on `end0`, with `192.168.2.2/24` for managing the bridged modem at `192.168.2.1`
