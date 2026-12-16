@@ -52,7 +52,7 @@ in
   };
 
   systemd.timers.cm-ecmp = {
-    description = "Track WAN1 DHCP and WAN2 PPPoE/carrier changes";
+    description = "Track WAN1 link and WAN2 PPPoE/carrier changes";
     wantedBy = [ "timers.target" ];
     # Do not order the timer after a normal service: timers.target precedes
     # basic.target. The triggered service itself waits for the lifetime unit.

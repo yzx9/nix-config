@@ -45,16 +45,13 @@ def defaults(table="main"):
     )
 
 
-def dhcp_uplink():
+def modem_uplink():
     local = address(WAN1)
     if local:
-        for r in defaults():
-            if (
-                r.get("dev") == WAN1
-                and str(r.get("protocol")) == "16"
-                and r.get("gateway")
-            ):
-                return r["gateway"], r.get("prefsrc") or local
+        # Table 10001 contains only networkd's modem route, never our ECMP route.
+        for r in defaults(WAN1_TABLE):
+            if r.get("dev") == WAN1 and r.get("gateway") and r.get("prefsrc") == local:
+                return r["gateway"], local
     return None
 
 
@@ -148,10 +145,10 @@ def main():
         source_rule(18102, WAN1_TABLE, None)
         source_rule(18103, WAN2_TABLE, None)
         return
-    primary, secondary = dhcp_uplink(), ppp_address()
+    primary, secondary = modem_uplink(), ppp_address()
     source_rule(18102, WAN1_TABLE, primary[1] if primary else None)
     source_rule(18103, WAN2_TABLE, secondary)
-    # WAN1 retains its independent DHCP fallback. PPP has no Ethernet gateway.
+    # WAN1 retains its independent static fallback. PPP has no Ethernet gateway.
     hops = []
     if secondary:
         if primary:
