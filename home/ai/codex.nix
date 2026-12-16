@@ -28,7 +28,7 @@ let
     runtimeEnv.HTTPS_PROXY = config.my.proxy.http;
 
     text = ''
-      with-secrets "${config.age.secrets."llm-api-keys".path}" \
+      exec with-secrets "${config.age.secrets."llm-api-keys".path}" \
         -- codex "$@"
     '';
   };

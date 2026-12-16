@@ -40,7 +40,7 @@ let
 
     text =
       lib.optionalString config.my.host.personal ''
-        with-secrets "${config.age.secrets."llm-api-keys".path}" \
+        exec with-secrets "${config.age.secrets."llm-api-keys".path}" \
           --allow TAVILY_API_KEY \
           --allow ZOTERO_API_KEY \
           --allow ZOTERO_LIBRARY_ID \
