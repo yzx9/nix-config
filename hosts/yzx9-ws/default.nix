@@ -24,6 +24,8 @@ inputs.self.lib.mkNixosConfiguration {
     };
   };
 
+  home.imports = [ ./codex-app-server.nix ];
+
   host = {
     imports = [
       # Include the results of the hardware scan.
@@ -38,6 +40,9 @@ inputs.self.lib.mkNixosConfiguration {
 
     # enable binfmt QEMU
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+
+    # Start the user manager at boot, before any SSH login.
+    users.users.${user_yzx9.name}.linger = true;
 
     # used by codex remote control
     systemd.tmpfiles.rules = [
