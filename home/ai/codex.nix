@@ -23,7 +23,8 @@ let
     runtimeInputs = [
       pkgs.yzx9.with-secrets
       pkgs.codex
-    ];
+    ]
+    ++ lib.optional pkgs.stdenvNoCC.hostPlatform.isLinux pkgs.bubblewrap;
 
     runtimeEnv.HTTPS_PROXY = config.my.proxy.http;
 
