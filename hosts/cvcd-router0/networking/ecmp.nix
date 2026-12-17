@@ -1,9 +1,14 @@
 { pkgs, ... }:
 
 let
-  reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py}";
+  inherit (import ./topology.nix) uplinks;
+  links = pkgs.writeText "cm-uplinks.json" (builtins.toJSON uplinks);
+  reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py} ${links}";
 in
 {
+  # Hash the L3 address pair, not the TCP/UDP ports.
+  boot.kernel.sysctl."net.ipv4.fib_multipath_hash_policy" = 0;
+
   # The oneshot owns only its tagged route/rules, not the PPP fallback routes.
   systemd.network.config.networkConfig = {
     ManageForeignRoutes = false;

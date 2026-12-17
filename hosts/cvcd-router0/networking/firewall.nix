@@ -1,0 +1,88 @@
+{ config, lib, ... }:
+
+let
+  inherit (import ./topology.nix)
+    lan1
+    lan2
+    lanAddress
+    usbAddress
+    usbMark
+    campus
+    clients
+    uplinks
+    ;
+  inherit (uplinks) wan1 wan2;
+  wifi = wan1.device;
+  wifiHosts = "192.168.1.2-192.168.1.253"; # Exclude the modem and our own gateway.
+  lans = ''{ "${lan1}", "${lan2}" }'';
+  wans = ''{ "${wan1.interface}", "${wan2.interface}" }'';
+in
+{
+  networking = {
+    nftables.enable = true;
+    nftables.tables.campus-forward = {
+      family = "ip";
+      content = ''
+        # The main table returns client traffic via .254. Remember flows arriving
+        # on .253 and restore just our bit before the reply's routing decision.
+        chain prerouting {
+          type filter hook prerouting priority mangle; policy accept;
+          iifname "${lan2}" ip saddr ${clients} ct direction original ct state new ct mark set ct mark | ${usbMark}
+          ct direction reply ct mark & ${usbMark} != 0 meta mark set meta mark | ${usbMark}
+        }
+        chain management {
+          tcp dport { 80, 443 } accept
+          icmp type echo-request accept
+        }
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+          # PPPoE MTU 1492 minus IPv4/TCP headers; never raise a smaller MSS.
+          oifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
+          iifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
+          # Only replies may be forwarded back to Wi-Fi stations.
+          oifname "${wifi}" ip daddr ${wifiHosts} ct state established,related accept
+          # The physical Ethernet ports never act as Internet gateways.
+          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} jump management
+          iifname ${lans} oifname "${wan2.device}" ip saddr ${clients} ip daddr ${wan2.modem} jump management
+          iifname "${wifi}" oifname "${wan2.device}" ip saddr ${wifiHosts} ip daddr ${wan2.modem} jump management
+          iifname "${wifi}" oifname ${lans} ip saddr ${wan1.modem} ip daddr ${clients} ct state established,related accept
+          iifname "${wan2.device}" oifname ${lans} ip saddr ${wan2.modem} ip daddr ${clients} ct state established,related accept
+          ip daddr { ${wan1.subnet}, ${wan2.subnet} } drop
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} accept
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} ip daddr != ${campus} accept
+          # Campus replies can return directly from .1 to the client.
+          iifname ${lans} oifname ${lans} ip saddr ${clients} ip daddr ${campus} accept
+          iifname ${lans} oifname ${wans} ip saddr ${clients} ip daddr != ${campus} accept
+          iifname ${wans} oifname ${lans} ip daddr ${clients} ct state established,related accept
+        }
+        chain postrouting {
+          type nat hook postrouting priority srcnat; policy accept;
+          iifname ${lans} oifname ${wans} ip saddr ${clients} masquerade
+          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} masquerade
+          iifname ${lans} oifname "${wan2.device}" ip saddr ${clients} ip daddr ${wan2.modem} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname "${wan2.device}" ip daddr ${wan2.modem} masquerade
+        }
+      '';
+    };
+
+    # The path back to a campus source may legitimately use the other NIC.
+    firewall.extraReversePathFilterRules = ''
+      iifname "${lan1}" ip saddr ${campus} ip daddr ${lanAddress} accept
+      iifname "${lan2}" ip saddr ${clients} accept
+      iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
+      iifname ${wans} ct state established,related accept
+    '';
+    firewall.interfaces =
+      lib.genAttrs [ lan1 "tailscale0" ] (_: {
+        allowedTCPPorts = [ 22 ];
+      })
+      // {
+        ${wifi}.allowedUDPPorts =
+          lib.optional config.systemd.network.networks."10-mobile".networkConfig.DHCPServer
+            67;
+      };
+  };
+  services.openssh.openFirewall = lib.mkForce false;
+}

@@ -1,10 +1,21 @@
+{ agenix }:
+
+let
+  secretDir = "/run/test-pppoe";
+in
 {
   name = "cvcd-router0-ecmp";
 
   nodes.router =
     { lib, pkgs, ... }:
     {
-      imports = [ ../../hosts/cvcd-router0/networking.nix ];
+      imports = [
+        agenix.nixosModules.default
+        ../../hosts/cvcd-router0/networking
+      ];
+      # Exercise agenix path resolution without decrypting production credentials.
+      age.enable = false;
+      age.secretsDir = secretDir;
       virtualisation.vlans = [ ];
       virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
       services.openssh.enable = true;
@@ -89,7 +100,7 @@
             ip -n ap link set "$port" up
           done
           cpe cpe2 end0 192.168.2.1/24
-          mkdir -p /run/agenix
+          mkdir -p ${secretDir}
           concentrator() {
             ip netns exec "cpe$1" python -m http.server 80 --bind "192.168.$1.1" --directory "/run/cpe$1" &
             # Reject accidental plain Ethernet routing through either modem.
@@ -102,7 +113,7 @@
           }
           EOF
             printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n' "$1" "$1" > "/run/ac$1"
-            printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "/run/agenix/pppoe-wan$1"
+            printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "${secretDir}/pppoe-wan$1"
             ip netns exec "cpe$1" ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
               -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
               -O "/run/ac$1" -L 192.0.2.1 -R "$2" -N 32 &
@@ -225,7 +236,7 @@
 
     with subtest("missing either credential leaves the other WAN and modem access working"):
         for n, other in ((1, "cpe2"), (2, "cpe1")):
-            secret = f"/run/agenix/pppoe-wan{n}"
+            secret = f"${secretDir}/pppoe-wan{n}"
             router.succeed(f"mv {secret} /run/test-credentials", f"systemctl restart pppd-wan{n}.service")
             wait("! " + managed)
             wait(f"! ip -4 rule show pref {18101+n} | grep -q .")

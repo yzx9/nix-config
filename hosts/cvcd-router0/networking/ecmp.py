@@ -5,10 +5,6 @@ import subprocess
 import sys
 
 # PPP device, Ethernet carrier, source table, rule priority
-LINKS = (
-    ("ppp-wan1", "enP3p49s0", 10001, 18102),
-    ("ppp-wan2", "end0", 10002, 18103),
-)
 PROTO, METRIC = "196", 100  # private to this host
 
 
@@ -32,26 +28,21 @@ def defaults(table="main"):
     )
 
 
-def ppp_address(dev, carrier, table):
+def ppp_address(name, link):
+    dev = link["interface"]
     links = read("addr", "show", "dev", dev, optional=True)
     if not links:
         return None
-    physical = read("link", "show", "dev", carrier, optional=True)
+    physical = read("link", "show", "dev", link["device"], optional=True)
     if not physical or "LOWER_UP" not in physical[0]["flags"]:
         # Don't reuse a stale session if carrier returns before LCP times out.
         subprocess.run(
-            [
-                "systemctl",
-                "kill",
-                "-s",
-                "SIGHUP",
-                f"pppd-{dev.removeprefix('ppp-')}.service",
-            ],
+            ["systemctl", "kill", "-s", "SIGHUP", f"pppd-{name}.service"],
             check=False,  # pppd may already have exited
         )
         return None
     if "LOWER_UP" in links[0]["flags"] and any(
-        r.get("dev") == dev for r in defaults(table)
+        r.get("dev") == dev for r in defaults(link["table"])
     ):
         for addr in links[0]["addr_info"]:
             if str(addr["scope"]) == "0":
@@ -59,16 +50,15 @@ def ppp_address(dev, carrier, table):
     return None
 
 
-def own_route(both_up):
+def own_route(devices):
     current = [r for r in defaults() if r.get("metric") == METRIC]
     if any(str(r.get("protocol")) != PROTO for r in current):
         raise RuntimeError("metric 100 already belongs to another default route")
     route = ["default", "metric", METRIC, "proto", PROTO]
-    if not both_up:
+    if len(devices) < 2:
         if current:
             write("route", "del", *route)
         return
-    devices = [link[0] for link in LINKS]
     if current:
         hops = current[0].get("nexthops", [])
         if [n["dev"] for n in hops] == devices and all(
@@ -113,13 +103,16 @@ def source_rule(priority, table, local):
 
 
 def main():
-    reset = sys.argv[1:] == ["reset"]
+    with open(sys.argv[1], encoding="utf-8") as f:
+        links = json.load(f)
+    reset = sys.argv[2:] == ["reset"]
     active = []
-    for dev, carrier, table, priority in LINKS:
-        local = None if reset else ppp_address(dev, carrier, table)
-        source_rule(priority, table, local)
-        active.append(local)
-    own_route(all(active))
+    for name, link in links.items():
+        local = None if reset else ppp_address(name, link)
+        source_rule(link["priority"], link["table"], local)
+        if local:
+            active.append(link["interface"])
+    own_route(active)
 
 
 if __name__ == "__main__":

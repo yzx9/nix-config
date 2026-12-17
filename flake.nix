@@ -140,9 +140,9 @@
       checks = eachSystem (
         system:
         nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          cvcd-router0-ecmp =
-            nixpkgs.legacyPackages.${system}.testers.runNixOSTest
-              ./nixosModules/tests/cvcd-router0-ecmp.nix;
+          cvcd-router0-ecmp = nixpkgs.legacyPackages.${system}.testers.runNixOSTest (
+            import ./nixosModules/tests/cvcd-router0-ecmp.nix { inherit (inputs) agenix; }
+          );
           github-runners = import ./tests/github-runners {
             pkgs = nixpkgs.legacyPackages.${system};
             inherit (inputs.home-manager.lib) homeManagerConfiguration;
