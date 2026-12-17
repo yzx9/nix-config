@@ -72,14 +72,13 @@ ECMP. Test a LAN client too. To isolate a failed new line, stop only its
 
 ## Wi-Fi
 
+The R6S serves DHCPv4 on `10-mobile` only. Renew a Wi-Fi lease and check for
+`192.168.1.100`–`192.168.1.200` with gateway `192.168.1.254` and DNS servers
+`223.5.5.5` and `119.29.29.29`. Keep static addresses outside the pool and
+leave DHCP disabled on the AP and modems.
+
 The AP bridges stations, the R6S WAN1 port and modem 1. Only use trusted
 stations: this segment has access to campus resources. Do not bridge it to
-a campus port. A successful PPP session does **not** confirm isolation of
-ordinary Ethernet traffic from the ISP. Verify that non-PPPoE traffic cannot
-cross the modem bridge or separate the networks before enabling DHCP.
-
-Until then, use a free static `192.168.1.x/24` address with gateway
-`192.168.1.254`. Once isolated, check `.100`–`.200` for conflicting leases,
-confirm the AP and modem serve no DHCP, set `DHCPServer = true` on `10-mobile`
-in `networking.nix` and redeploy. Renew clients' leases: expect `.100`–`.200`,
-gateway `.254`, DNS `223.5.5.5` and `119.29.29.29`.
+a campus port. Binding DHCP to WAN1 does not isolate broadcasts from the
+bridged modem. The setup relies on upstream filtering; if local isolation
+is required, separate the AP and modem at layer 2.

@@ -9,9 +9,6 @@
       virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
       services.openssh.enable = true;
       systemd.network.wait-online.enable = false;
-      # Test Wi-Fi DHCP in the isolated lab. Real bridges may also forward
-      # these Ethernet broadcasts upstream, so production leaves it disabled.
-      systemd.network.networks."10-mobile".networkConfig.DHCPServer = lib.mkForce true;
       environment.systemPackages = [
         pkgs.netcat-openbsd
         (pkgs.writeShellScriptBin "wifi-dhcp" ''

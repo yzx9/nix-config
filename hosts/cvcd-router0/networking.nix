@@ -204,8 +204,7 @@ in
       linkConfig.RequiredForOnline = false;
       networkConfig = {
         DHCP = "no";
-        # Keep off until DHCP is isolated from the bridged ISP network.
-        DHCPServer = false;
+        DHCPServer = true;
         IPv6AcceptRA = false;
         IgnoreCarrierLoss = false;
       };
