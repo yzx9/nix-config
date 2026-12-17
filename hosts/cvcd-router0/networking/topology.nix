@@ -1,12 +1,12 @@
 # Shared by networkd, the firewall, pppd and the ECMP reconciler.
 {
   lan1 = "enP4p65s0";
-  lan2 = "campus-usb";
+  lan2 = "company-usb";
   lanAddress = "10.6.141.254";
   usbAddress = "10.6.141.253";
   usbMark = "256"; # One bit outside Tailscale's 0xff0000 mask.
   clients = "10.6.141.0/24";
-  campus = "10.6.0.0/16";
+  company = "10.6.0.0/16";
 
   uplinks = builtins.mapAttrs (name: link: link // { interface = "ppp-${name}"; }) {
     wan1 = {

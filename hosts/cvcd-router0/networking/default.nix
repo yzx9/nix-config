@@ -1,9 +1,9 @@
 let
-  inherit (import ./topology.nix) campus uplinks;
+  inherit (import ./topology.nix) company uplinks;
 in
 {
   imports = [
-    ./campus.nix
+    ./company.nix
     ./mobile.nix
     ./firewall.nix
     ./pppoe.nix
@@ -31,7 +31,7 @@ in
           Metric = 32760;
         })
         [
-          campus
+          company
           uplinks.wan1.subnet
           uplinks.wan2.subnet
         ];

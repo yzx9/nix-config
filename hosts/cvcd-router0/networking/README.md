@@ -1,22 +1,22 @@
 # cvcd-router0
 
-## Campus gateways
+## Company gateways
 
 Clients on `10.6.141.0/24` can select either `10.6.141.254` (LAN1) or
-`10.6.141.253` (`campus-usb`) as their IPv4 gateway. Both ports connect to
-the same campus switch; the router does not bridge them or serve campus DHCP.
-Both share the mobile ECMP route. The choice of gateway selects the campus
+`10.6.141.253` (`company-usb`) as their IPv4 gateway. Both ports connect to
+the same company switch; the router does not bridge them or serve company DHCP.
+Both share the mobile ECMP route. The choice of gateway selects the company
 cable, not a particular WAN. Neither gateway IP moves when its cable is lost.
 
 LAN1 is the main route. USB client connections carry a conntrack mark so
-replies use table 10153 and leave through USB. Traffic to other campus subnets
+replies use table 10153 and leave through USB. Traffic to other company subnets
 is forwarded to `10.6.141.1` on the incoming port without NAT; `.1` can reply
 directly to the client. SSH access stays on LAN1 and Tailscale.
 
 ## Dual PPPoE
 
 Both modems bridge Internet service, with LAN DHCP and RA off. Each physical
-port keeps a local management address, not an Internet gateway. Campus clients
+port keeps a local management address, not an Internet gateway. Company clients
 can ping and access the web interfaces of both modems, even without PPP.
 
 | Peer | Ethernet | R6S / modem | Source table | Fallback metric |
@@ -78,7 +78,7 @@ The R6S serves DHCPv4 on `10-mobile` only. Renew a Wi-Fi lease and check for
 leave DHCP disabled on the AP and modems.
 
 The AP bridges stations, the R6S WAN1 port and modem 1. Only use trusted
-stations: this segment has access to campus resources. Do not bridge it to
-a campus port. Binding DHCP to WAN1 does not isolate broadcasts from the
+stations: this segment has access to company resources. Do not bridge it to
+a company port. Binding DHCP to WAN1 does not isolate broadcasts from the
 bridged modem. The setup relies on upstream filtering; if local isolation
 is required, separate the AP and modem at layer 2.

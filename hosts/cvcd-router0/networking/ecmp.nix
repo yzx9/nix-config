@@ -15,7 +15,7 @@ in
     ManageForeignRoutingPolicyRules = false;
   };
   systemd.network.networks."10-cm-guard".routingPolicyRules = [
-    # For local sockets, prefer specific routes including campus before using
+    # For local sockets, prefer specific routes including company before using
     # the selected source's WAN table. Tailscale's rules retain precedence.
     {
       Family = "ipv4";

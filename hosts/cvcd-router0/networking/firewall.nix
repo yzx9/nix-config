@@ -7,7 +7,7 @@ let
     lanAddress
     usbAddress
     usbMark
-    campus
+    company
     clients
     uplinks
     ;
@@ -20,7 +20,7 @@ in
 {
   networking = {
     nftables.enable = true;
-    nftables.tables.campus-forward = {
+    nftables.tables.company-forward = {
       family = "ip";
       content = ''
         # The main table returns client traffic via .254. Remember flows arriving
@@ -48,11 +48,11 @@ in
           iifname "${wifi}" oifname ${lans} ip saddr ${wan1.modem} ip daddr ${clients} ct state established,related accept
           iifname "${wan2.device}" oifname ${lans} ip saddr ${wan2.modem} ip daddr ${clients} ct state established,related accept
           ip daddr { ${wan1.subnet}, ${wan2.subnet} } drop
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} accept
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} ip daddr != ${campus} accept
-          # Campus replies can return directly from .1 to the client.
-          iifname ${lans} oifname ${lans} ip saddr ${clients} ip daddr ${campus} accept
-          iifname ${lans} oifname ${wans} ip saddr ${clients} ip daddr != ${campus} accept
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${company} accept
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} ip daddr != ${company} accept
+          # Company replies can return directly from .1 to the client.
+          iifname ${lans} oifname ${lans} ip saddr ${clients} ip daddr ${company} accept
+          iifname ${lans} oifname ${wans} ip saddr ${clients} ip daddr != ${company} accept
           iifname ${wans} oifname ${lans} ip daddr ${clients} ct state established,related accept
         }
         chain postrouting {
@@ -61,17 +61,17 @@ in
           iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} masquerade
           iifname ${lans} oifname "${wan2.device}" ip saddr ${clients} ip daddr ${wan2.modem} masquerade
           iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} masquerade
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${company} masquerade
           iifname "${wifi}" ip saddr ${wifiHosts} oifname "${wan2.device}" ip daddr ${wan2.modem} masquerade
         }
       '';
     };
 
-    # The path back to a campus source may legitimately use the other NIC.
+    # The path back to a company source may legitimately use the other NIC.
     firewall.extraReversePathFilterRules = ''
-      iifname "${lan1}" ip saddr ${campus} ip daddr ${lanAddress} accept
+      iifname "${lan1}" ip saddr ${company} ip daddr ${lanAddress} accept
       iifname "${lan2}" ip saddr ${clients} accept
-      iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
+      iifname "${lan2}" ip saddr ${company} ip daddr ${usbAddress} accept
       iifname ${wans} ct state established,related accept
     '';
     firewall.interfaces =

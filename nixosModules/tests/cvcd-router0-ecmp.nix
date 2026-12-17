@@ -122,18 +122,18 @@ in
           concentrator 2 192.0.2.130
           # Only TCP reachability is tested on the HTTPS port.
           ip netns exec cpe2 python -m http.server 443 --bind 192.168.2.1 --directory /run/cpe2 &
-          # Both R6S ports and both clients share the same campus switch.
-          ip netns add campus
-          ip -n campus link set lo up
-          ip -n campus link add br0 type bridge
-          ip -n campus addr add 10.6.141.1/24 dev br0
-          ip -n campus addr add 10.6.18.165/32 dev lo
-          ip -n campus link set br0 up
-          ip link add enP4p65s0 type veth peer name lan1 netns campus
-          ip link add campus-usb type veth peer name usb netns campus
+          # Both R6S ports and both clients share the same company switch.
+          ip netns add company
+          ip -n company link set lo up
+          ip -n company link add br0 type bridge
+          ip -n company addr add 10.6.141.1/24 dev br0
+          ip -n company addr add 10.6.18.165/32 dev lo
+          ip -n company link set br0 up
+          ip link add enP4p65s0 type veth peer name lan1 netns company
+          ip link add company-usb type veth peer name usb netns company
           client() {
             ip netns add "$1"
-            ip -n campus link add "$1" type veth peer name eth0 netns "$1"
+            ip -n company link add "$1" type veth peer name eth0 netns "$1"
             ip -n "$1" link set lo up
             ip -n "$1" link set eth0 up
             ip -n "$1" addr add "10.6.141.$2/24" dev eth0
@@ -142,12 +142,12 @@ in
           client client 10 254
           client client2 11 253
           for port in lan1 usb client client2; do
-            ip -n campus link set "$port" master br0
-            ip -n campus link set "$port" up
+            ip -n company link set "$port" master br0
+            ip -n company link set "$port" up
           done
           # A shared switch otherwise hides asymmetric paths. Drop replies and
-          # campus-bound requests if the router forwarded them on the wrong wire.
-          ip netns exec campus nft -f - <<'EOF'
+          # company-bound requests if the router forwarded them on the wrong wire.
+          ip netns exec company nft -f - <<'EOF'
           table bridge paths {
             chain check {
               type filter hook prerouting priority filter; policy accept;
@@ -204,7 +204,7 @@ in
             src = addr.split()[3].split('/')[0]
             router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table 1000{n}'")
 
-    with subtest("Wi-Fi lease supplies .254, DNS and access to both campus ranges"):
+    with subtest("Wi-Fi lease supplies .254, DNS and access to both company ranges"):
         wifi = "ip netns exec wifi "
         router.succeed(wifi + "wifi-dhcp", "ip -n wifi route show default | grep -F 'via 192.168.1.254'",
                        'test "$(sysctl -n net.ipv4.conf.enP3p49s0.send_redirects)" = 0')
@@ -215,12 +215,12 @@ in
         router.fail(wifi + "nc -z -w 2 192.168.1.254 22",
                     "ip netns exec client ping -c 1 -W 2 " + station.split('/')[0])
 
-    with subtest("campus traffic goes to .1 via each client's chosen gateway port"):
-        wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif campus-usb | grep -F 'via 10.6.141.1 dev campus-usb'")
+    with subtest("company traffic goes to .1 via each client's chosen gateway port"):
+        wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif company-usb | grep -F 'via 10.6.141.1 dev company-usb'")
         router.succeed("ip -4 route get 10.6.18.165 from 10.6.141.10 iif enP4p65s0 | grep -F 'via 10.6.141.1 dev enP4p65s0'")
         for origin in ("client", "client2"):
             router.succeed(f"ip netns exec {origin} ping -c 1 -W 2 10.6.18.165")
-        for nic in ("all", "enP4p65s0", "campus-usb"):
+        for nic in ("all", "enP4p65s0", "company-usb"):
             router.succeed(f'test "$(sysctl -n net.ipv4.conf.{nic}.send_redirects)" = 0')
 
     with subtest("LAN reaches both modems, but only management ports and ping on WAN2"):
@@ -302,7 +302,7 @@ in
         router.fail("ip netns exec cpe1 nc -z -w 2 192.168.1.254 22",
                     "ip netns exec cpe2 nc -z -w 2 192.168.2.2 22",
                     f"ip netns exec cpe2 nc -z -w 2 {ppp_ip} 22",
-                    "ip netns exec campus nc -z -w 2 10.6.141.253 22")
+                    "ip netns exec company nc -z -w 2 10.6.141.253 22")
 
     with subtest("PPP exit with carrier still up falls back to WAN1 and redials"):
         router.succeed("systemctl kill -s SIGTERM pppd-wan2.service")
@@ -321,23 +321,23 @@ in
         router.succeed("ip -n cpe2 link set eth0 up")
         wait(both)
 
-    with subtest("WAN1 carrier loss leaves WAN2 for LAN and router traffic, never for campus"):
+    with subtest("WAN1 carrier loss leaves WAN2 for LAN and router traffic, never for company"):
         router.succeed("ip -n ap link set router down")
         wait("! " + managed)
         wait("! ip link show dev ppp-wan1")
         router.succeed(default + f" | grep -F 'default {wan2}' | grep -w 'metric 502'")
         only_path("cpe2")
         router.succeed("ping -c 1 -W 2 10.6.18.165")
-        router.succeed("ip -n campus link set lan1 down")
-        wait("ip route get 10.6.18.165 | grep -w campus-usb")
+        router.succeed("ip -n company link set lan1 down")
+        wait("ip route get 10.6.18.165 | grep -w company-usb")
         assert router.succeed(fetch("client2", 42)).strip() == "cpe2"
-        router.succeed("ip -n campus link set usb down")
+        router.succeed("ip -n company link set usb down")
         wait("! ip route get 10.6.18.165")
         assert router.succeed(fetch("router", 42)).strip() == "cpe2"
-        router.succeed("ip -n campus link set lan1 up")
+        router.succeed("ip -n company link set lan1 up")
         wait("ip route get 10.6.18.165 | grep -w enP4p65s0")
         assert router.succeed(fetch("client", 42)).strip() == "cpe2"
-        router.succeed("ip -n campus link set usb up", "ip -n ap link set router up")
+        router.succeed("ip -n company link set usb up", "ip -n ap link set router up")
         wait(both)
         wait(fetch("client2", 42))
         wait(fetch("wifi", 42))

@@ -7,14 +7,14 @@ let
     lanAddress
     usbAddress
     usbMark
-    campus
+    company
     clients
     ;
   gateway = "10.6.141.1";
   usbTable = 10153;
 in
 {
-  # Both campus NICs share one broadcast domain: answer ARP only for the
+  # Both company NICs share one broadcast domain: answer ARP only for the
   # receiving NIC's own address, and don't announce .254 on the USB NIC.
   boot.kernel.sysctl = lib.mergeAttrsList (
     map
@@ -30,25 +30,25 @@ in
       ]
   );
 
-  systemd.network.links."10-campus-usb" = {
+  systemd.network.links."10-company-usb" = {
     matchConfig.MACAddress = "9c:69:d3:e2:c6:12";
     linkConfig.Name = lan2;
   };
 
   systemd.network.networks = {
-    "10-campus" = {
+    "10-company" = {
       matchConfig.Name = lan1;
       address = [ "${lanAddress}/24" ];
       routes = [
         {
-          Destination = campus;
+          Destination = company;
           Gateway = gateway;
           Metric = 200;
         }
       ];
     };
 
-    "10-campus-usb" = {
+    "10-company-usb" = {
       matchConfig.Name = lan2;
       linkConfig.RequiredForOnline = false;
       networkConfig.IgnoreCarrierLoss = false;
@@ -58,7 +58,7 @@ in
           DuplicateAddressDetection = "ipv4";
         }
       ];
-      # Only campus destinations use these routes. Both gateways still use
+      # Only company destinations use these routes. Both gateways still use
       # the same WAN ECMP default for Internet traffic.
       routes =
         let
@@ -68,7 +68,7 @@ in
             PreferredSource = usbAddress;
           };
           upstream = {
-            Destination = campus;
+            Destination = company;
             Gateway = gateway;
             GatewayOnLink = true;
             PreferredSource = usbAddress;
@@ -84,7 +84,7 @@ in
       routingPolicyRules = [
         {
           IncomingInterface = lan2;
-          To = campus;
+          To = company;
           Table = usbTable;
           Priority = 18050;
         }
@@ -96,7 +96,7 @@ in
         }
         {
           From = "${usbAddress}/32";
-          To = campus;
+          To = company;
           Table = usbTable;
           Priority = 18052;
         }
