@@ -4,7 +4,7 @@ let
   reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py}";
 in
 {
-  # The oneshot owns only its tagged route/rules, not networkd's defaults.
+  # The oneshot owns only its tagged route/rules, not the PPP fallback routes.
   systemd.network.config.networkConfig = {
     ManageForeignRoutes = false;
     ManageForeignRoutingPolicyRules = false;
@@ -52,7 +52,7 @@ in
   };
 
   systemd.timers.cm-ecmp = {
-    description = "Track WAN1 link and WAN2 PPPoE/carrier changes";
+    description = "Track PPPoE sessions and carrier on both mobile lines";
     wantedBy = [ "timers.target" ];
     # Do not order the timer after a normal service: timers.target precedes
     # basic.target. The triggered service itself waits for the lifetime unit.

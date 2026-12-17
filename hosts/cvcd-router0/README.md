@@ -13,72 +13,73 @@ replies use table 10153 and leave through USB. Traffic to other campus subnets
 is forwarded to `10.6.141.1` on the incoming port without NAT; `.1` can reply
 directly to the client. SSH access stays on LAN1 and Tailscale.
 
-## WAN1 and Wi-Fi handover
+## Dual PPPoE
 
-Keep modem 1 in **router mode** at `192.168.1.1` (PPPoE and NAT on).
-The AP bridges the modem, the R6S WAN1 port and wireless stations. Use this
-only for trusted devices: the entire segment shares access to campus resources.
-Reserve `192.168.1.254` for the R6S outside the modem's DHCP pool. The AP can
-use `192.168.1.2` if free. Do not bridge this segment to a campus port.
+Both modems bridge Internet service, with LAN DHCP and RA off. Each physical
+port keeps a local management address, not an Internet gateway. Campus clients
+can ping and access the web interfaces of both modems, even without PPP.
 
-1. Deploy with `DHCPServer = false` in `networking.nix`. Keep the modem's DHCP
-   on and use a campus management connection. Verify `ip -4 addr show enP3p49s0`,
-   `ip -4 route show default` and `ping -I enP3p49s0 -c 3 223.5.5.5` on the R6S.
-   Test a Wi-Fi station with its current IP and gateway set to `192.168.1.254`.
-2. Check for conflicting static addresses and old leases in `.100`–`.200`.
-   Disable LAN DHCPv4, DHCPv6 and RA on the modem and ensure the AP serves none.
-   Keep the modem's WAN connection up. Set `DHCPServer = true` on `10-mobile`
-   and redeploy. The R6S serves IPv4 leases only on `enP3p49s0`.
-3. Renew the clients' leases. Expect `192.168.1.100`–`192.168.1.200`, gateway
-   `192.168.1.254`, DNS `223.5.5.5` and `119.29.29.29`. Test Internet, campus
-   addresses and modem 2. To undo the handover, disable the R6S DHCP server
-   before restoring the modem's DHCP service and renewing client leases.
+| Peer | Ethernet | R6S / modem | Source table | Fallback metric |
+| --- | --- | --- | --- | --- |
+| `ppp-wan1` | `enP3p49s0` via AP | `192.168.1.254` / `192.168.1.1` | 10001 | 501 |
+| `ppp-wan2` | `end0` | `192.168.2.2` / `192.168.2.1` | 10002 | 502 |
 
-WAN1 link detection observes the AP-facing cable. If only the modem or its
-upstream fails while that link stays up, ECMP does not detect the outage.
+The ISP can assign the same peer IP to both links. Routes use the device, not
+that IP. Each session gets an independent default after IPCP. With both up,
+`cm-ecmp.timer` adds an equal-weight default at metric 100 and pins local
+sockets by source. Stopping the timer removes the overlay and source rules;
+the remaining defaults prefer WAN1. Carrier loss triggers a redial. A lost
+PPP session behind the AP relies on LCP echoes; this is not an Internet probe.
 
-## WAN2 PPPoE rollout
+## Provisioning and migration
 
-Both uplinks run directly on the router. WAN2 uses PPPoE
-on `end0`, with `192.168.2.2/24` for managing the bridged modem at `192.168.2.1`
-(LAN DHCP and RA off). Clients on `10.6.141.0/24` using this router can reach
-`192.168.1.1` (WAN1) and `192.168.2.1` (WAN2) directly. WAN2 management allows
-HTTP, HTTPS and ping via `end0` even without a PPP session. Masquerading lets
-the modem reply without a route to the LAN.
-
-## Provisioning
-
-1. On the router, check `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
-   against `system_cvcd-router0` in `secrets/agenix-rules.nix`. The matching
-   private host key must be present on the board, including after a reflash.
-2. In the repository root on a trusted workstation, run
-   `just edit-secret secrets/pppoe-wan2.age`. Enter only these two pppd options
-   in the editor, replacing the placeholders (escape `"` and `\` as needed):
+1. Check `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the board against
+   `system_cvcd-router0` in `secrets/agenix-rules.nix`. Preserve the matching
+   private host key across reflashes.
+2. On a trusted workstation, run `just edit-secret secrets/pppoe-wan1.age` for
+   WAN1 (use `pppoe-wan2.age` for WAN2). Enter only the corresponding peer's
+   options, replacing the placeholders and escaping `"` and `\` as needed:
 
    ```text
    user "ISP account"
    password "ISP password"
    ```
 
-3. `git add secrets/pppoe-wan2.age` so the flake includes the ciphertext.
-   Without it, the management link starts but dialing is skipped. Never put
-   plaintext credentials in Nix or on the command line.
-4. End any manual PPP session before deploying. Keep a LAN management session
-   open and confirm WAN1's independent static default is present first.
+3. `git add secrets/pppoe-wan1.age` so the flake includes the ciphertext.
+   A missing credential skips only that peer. Never put plaintext credentials
+   in Nix or on the command line.
+4. Use a wired LAN management session; switching can restart both peers.
+   Before deploying, stop the temporary foreground WAN1 dialer with Ctrl+C.
+   The test host route leaves with its device. Leave any temporary WAN2
+   metric-50 override in place for the switch. Run `just deploy cvcd-router0`.
 
 ## Verify on the router
 
 ```sh
-sudo journalctl -b -u pppd-wan2 --no-pager -n 30
-ip -4 addr show dev end0
-ip -4 addr show dev ppp-wan2
+sudo journalctl -b -u pppd-wan1 -u pppd-wan2 --no-pager -n 40
+ip -4 route show table 10001
 ip -4 route show table 10002
 ip -4 route show default
+ping -I ppp-wan1 -c 3 180.76.76.76
 ping -I ppp-wan2 -c 3 223.5.5.5
 ```
 
-Expect `default dev ppp-wan2` in table 10002. In the main table, expect two
-next hops of equal weight on metric 100, plus the independent WAN1 static default.
-Test a LAN client too. To revert to WAN1 only, stop `cm-ecmp.timer` first,
-then `pppd-wan2.service`. This leaves the modem management link up. Start the
-dialer and then the timer to resume. These stops are temporary.
+Check for both PPP defaults and both metric-100 next hops. If the temporary
+`default dev ppp-wan2 metric 50` still exists, remove only that override with
+`sudo ip -4 route del default dev ppp-wan2 metric 50`. Otherwise it overrides
+ECMP. Test a LAN client too. To isolate a failed new line, stop only its
+`pppd-wan1.service`; the other PPP default remains independent.
+
+## Wi-Fi
+
+The AP bridges stations, the R6S WAN1 port and modem 1. Only use trusted
+stations: this segment has access to campus resources. Do not bridge it to
+a campus port. A successful PPP session does **not** confirm isolation of
+ordinary Ethernet traffic from the ISP. Verify that non-PPPoE traffic cannot
+cross the modem bridge or separate the networks before enabling DHCP.
+
+Until then, use a free static `192.168.1.x/24` address with gateway
+`192.168.1.254`. Once isolated, check `.100`–`.200` for conflicting leases,
+confirm the AP and modem serve no DHCP, set `DHCPServer = true` on `10-mobile`
+in `networking.nix` and redeploy. Renew clients' leases: expect `.100`–`.200`,
+gateway `.254`, DNS `223.5.5.5` and `119.29.29.29`.

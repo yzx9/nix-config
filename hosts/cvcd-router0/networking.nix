@@ -6,7 +6,8 @@ let
   lans = ''{ "${lan1}", "${lan2}" }'';
   usbTable = 10153;
   usbMark = "256"; # One bit outside Tailscale's 0xff0000 mask.
-  wan1 = "enP3p49s0"; # Shared with the Wi-Fi AP and routed modem 1
+  wifi = "enP3p49s0"; # AP and modem 1 management; Internet uses ppp-wan1.
+  wans = ''{ "ppp-wan1", "ppp-wan2" }'';
   wifiGateway = "192.168.1.254";
   wifiHosts = "192.168.1.2-192.168.1.253"; # Exclude the modem and our own gateway
   modem1 = "192.168.1.1";
@@ -14,8 +15,7 @@ let
     "223.5.5.5"
     "119.29.29.29"
   ];
-  wan2 = "ppp-wan2"; # China Mobile 2, PPPoE over end0
-  modem = "192.168.2.1";
+  modem2 = "192.168.2.1";
   usbAddress = "10.6.141.253";
   gateway = "10.6.141.1";
   clients = "10.6.141.0/24";
@@ -23,7 +23,7 @@ let
 in
 {
   imports = [
-    ./wan2.nix
+    ./pppoe.nix
     ./ecmp.nix
   ];
 
@@ -43,38 +43,39 @@ in
           iifname "${lan2}" ip saddr ${clients} ct direction original ct state new ct mark set ct mark | ${usbMark}
           ct direction reply ct mark & ${usbMark} != 0 meta mark set meta mark | ${usbMark}
         }
-        chain modem2 {
+        chain management {
           tcp dport { 80, 443 } accept
           icmp type echo-request accept
         }
         chain forward {
           type filter hook forward priority filter; policy drop;
-          # Reach the modem directly, never via a mobile default route.
-          iifname ${lans} oifname "end0" ip saddr ${clients} ip daddr ${modem} jump modem2
-          iifname "${wan1}" oifname "end0" ip saddr ${wifiHosts} ip daddr ${modem} jump modem2
-          iifname "end0" oifname ${lans} ip saddr ${modem} ip daddr ${clients} ct state established,related accept
-          ip daddr 192.168.2.0/24 drop
           # PPPoE MTU 1492 minus IPv4/TCP headers; never raise a smaller MSS.
-          oifname "${wan2}" tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
-          iifname "${wan2}" tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
-          # Wi-Fi shares WAN1's wire. Only replies may be forwarded back to stations.
-          oifname "${wan1}" ip daddr ${wifiHosts} ct state established,related accept
-          ip daddr ${wifiHosts} drop
-          iifname "${wan1}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} accept
-          iifname "${wan1}" ip saddr ${wifiHosts} oifname { "${wan1}", "${wan2}" } ip daddr != ${campus} accept
+          oifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
+          iifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
+          # Only replies may be forwarded back to Wi-Fi stations.
+          oifname "${wifi}" ip daddr ${wifiHosts} ct state established,related accept
+          # The physical Ethernet ports never act as Internet gateways.
+          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${modem1} jump management
+          iifname ${lans} oifname "end0" ip saddr ${clients} ip daddr ${modem2} jump management
+          iifname "${wifi}" oifname "end0" ip saddr ${wifiHosts} ip daddr ${modem2} jump management
+          iifname "${wifi}" oifname ${lans} ip saddr ${modem1} ip daddr ${clients} ct state established,related accept
+          iifname "end0" oifname ${lans} ip saddr ${modem2} ip daddr ${clients} ct state established,related accept
+          ip daddr { 192.168.1.0/24, 192.168.2.0/24 } drop
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} accept
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} ip daddr != ${campus} accept
           # Campus replies can return directly from .1 to the client.
           iifname ${lans} oifname ${lans} ip saddr ${clients} ip daddr ${campus} accept
-          iifname ${lans} oifname { "${wan1}", "${wan2}" } ip saddr ${clients} ip daddr != ${campus} accept
-          iifname { "${wan1}", "${wan2}" } oifname ${lans} ip daddr ${clients} ct state established,related accept
+          iifname ${lans} oifname ${wans} ip saddr ${clients} ip daddr != ${campus} accept
+          iifname ${wans} oifname ${lans} ip daddr ${clients} ct state established,related accept
         }
         chain postrouting {
           type nat hook postrouting priority srcnat; policy accept;
-          iifname ${lans} oifname { "${wan1}", "${wan2}" } ip saddr ${clients} masquerade
-          iifname ${lans} oifname "end0" ip saddr ${clients} ip daddr ${modem} masquerade
-          # Include same-interface WAN1 forwarding: modem 1 must return via .254.
-          iifname "${wan1}" ip saddr ${wifiHosts} oifname { "${wan1}", "${wan2}" } masquerade
-          iifname "${wan1}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} masquerade
-          iifname "${wan1}" ip saddr ${wifiHosts} oifname "end0" ip daddr ${modem} masquerade
+          iifname ${lans} oifname ${wans} ip saddr ${clients} masquerade
+          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${modem1} masquerade
+          iifname ${lans} oifname "end0" ip saddr ${clients} ip daddr ${modem2} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${campus} masquerade
+          iifname "${wifi}" ip saddr ${wifiHosts} oifname "end0" ip daddr ${modem2} masquerade
         }
       '';
     };
@@ -84,14 +85,14 @@ in
       iifname "${lan1}" ip saddr ${campus} ip daddr 10.6.141.254 accept
       iifname "${lan2}" ip saddr ${clients} accept
       iifname "${lan2}" ip saddr ${campus} ip daddr ${usbAddress} accept
-      iifname { "${wan1}", "${wan2}" } ct state established,related accept
+      iifname ${wans} ct state established,related accept
     '';
     firewall.interfaces =
       lib.genAttrs [ lan1 "tailscale0" ] (_: {
         allowedTCPPorts = [ 22 ];
       })
       // {
-        ${wan1}.allowedUDPPorts =
+        ${wifi}.allowedUDPPorts =
           lib.optional config.systemd.network.networks."10-mobile".networkConfig.DHCPServer
             67;
       };
@@ -119,9 +120,10 @@ in
       # Same-port forwarding to .1 must not redirect clients away from their gateway.
       "net.ipv4.conf.all.send_redirects" = 0;
       "net.ipv4.fib_multipath_hash_policy" = 0; # Hash the L3 address pair, not TCP/UDP ports.
-      "net.ipv4.conf.${wan1}.send_redirects" = 0;
-      "net.ipv4.conf.${wan1}.rp_filter" = 2;
-      "net.ipv4.conf.${wan2}.rp_filter" = 2;
+      "net.ipv4.conf.${wifi}.send_redirects" = 0;
+      "net.ipv4.conf.${wifi}.rp_filter" = 2;
+      "net.ipv4.conf.ppp-wan1.rp_filter" = 2;
+      "net.ipv4.conf.ppp-wan2.rp_filter" = 2;
     };
 
   systemd.network.links."10-campus-usb" = {
@@ -198,11 +200,11 @@ in
     };
 
     "10-mobile" = {
-      matchConfig.Name = wan1;
+      matchConfig.Name = wifi;
       linkConfig.RequiredForOnline = false;
       networkConfig = {
         DHCP = "no";
-        # Enable only after disabling DHCP on modem 1 and the AP.
+        # Keep off until DHCP is isolated from the bridged ISP network.
         DHCPServer = false;
         IPv6AcceptRA = false;
         IgnoreCarrierLoss = false;
@@ -218,20 +220,6 @@ in
         {
           Address = "${wifiGateway}/24";
           DuplicateAddressDetection = "ipv4";
-        }
-      ];
-      # Independent fallback when PPP is down or the ECMP timer is stopped.
-      routes = [
-        {
-          Gateway = modem1;
-          Metric = 1024;
-          PreferredSource = wifiGateway;
-        }
-        {
-          Gateway = modem1;
-          Table = 10001;
-          GatewayOnLink = true;
-          PreferredSource = wifiGateway;
         }
       ];
     };

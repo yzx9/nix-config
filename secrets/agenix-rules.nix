@@ -56,6 +56,7 @@ in
   "xray_darwin.json.age".publicKeys = all_keys;
   "xray_linux.json.age".publicKeys = all_keys;
 
+  "pppoe-wan1.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
   "pppoe-wan2.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
 
   # trusted only

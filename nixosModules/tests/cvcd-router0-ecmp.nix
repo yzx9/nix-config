@@ -9,8 +9,8 @@
       virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
       services.openssh.enable = true;
       systemd.network.wait-online.enable = false;
-      # Simulate the completed handover. Production keeps this off until the
-      # modem stops handing out leases on the AP's shared Ethernet segment.
+      # Test Wi-Fi DHCP in the isolated lab. Real bridges may also forward
+      # these Ethernet broadcasts upstream, so production leaves it disabled.
       systemd.network.networks."10-mobile".networkConfig.DHCPServer = lib.mkForce true;
       environment.systemPackages = [
         pkgs.netcat-openbsd
@@ -28,23 +28,30 @@
         ${pkgs.iproute2}/bin/ip route add default via "$router"
       '';
 
-      # WAN1 uses a routed modem, WAN2 a real PPPoE concentrator with test-only CHAP.
-      # Both serve the same public IPs, without a return route to the LAN.
+      # The two access concentrators use the same peer address and public IPs,
+      # but separate CHAP credentials, disjoint client pools and no LAN route.
       environment.etc."ppp/chap-secrets" = {
         mode = "0600";
-        text = "subscriber ac test-password *\n";
+        text = ''
+          subscriber1 ac1 test-password1 *
+          subscriber2 ac2 test-password2 *
+        '';
       };
       environment.etc."ppp/ac-options".text = ''
-        name ac
         require-chap
         noipv6
+        lcp-echo-interval 2
+        lcp-echo-failure 3
         mtu 1492
         mru 1492
       '';
       systemd.services.test-links = {
         wantedBy = [ "multi-user.target" ];
         after = [ "systemd-networkd.service" ];
-        before = [ "pppd-wan2.service" ];
+        before = [
+          "pppd-wan1.service"
+          "pppd-wan2.service"
+        ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -84,25 +91,29 @@
             ip -n ap link set "$port" master br0
             ip -n ap link set "$port" up
           done
-          # Without same-port SNAT the modem would bypass the router on replies.
-          ip netns exec cpe1 nft -f - <<'EOF'
+          cpe cpe2 end0 192.168.2.1/24
+          mkdir -p /run/agenix
+          concentrator() {
+            ip netns exec "cpe$1" python -m http.server 80 --bind "192.168.$1.1" --directory "/run/cpe$1" &
+            # Reject accidental plain Ethernet routing through either modem.
+            ip netns exec "cpe$1" nft -f - <<'EOF'
           table ip check {
             chain input {
               type filter hook input priority filter; policy accept;
-              ip daddr 198.51.100.0/24 ip saddr != 192.168.1.254 drop
+              iifname "eth0" ip daddr 198.51.100.0/24 drop
             }
           }
           EOF
-          cpe cpe2 end0 192.168.2.1/24
-          ip netns exec cpe1 python -m http.server 80 --bind 192.168.1.1 --directory /run/cpe1 &
-          ip netns exec cpe2 python -m http.server 80 --bind 192.168.2.1 --directory /run/cpe2 &
+            printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n' "$1" "$1" > "/run/ac$1"
+            printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "/run/agenix/pppoe-wan$1"
+            ip netns exec "cpe$1" ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
+              -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
+              -O "/run/ac$1" -L 192.0.2.1 -R "$2" -N 32 &
+          }
+          concentrator 1 192.0.2.2
+          concentrator 2 192.0.2.130
           # Only TCP reachability is tested on the HTTPS port.
           ip netns exec cpe2 python -m http.server 443 --bind 192.168.2.1 --directory /run/cpe2 &
-          ip netns exec cpe2 ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
-            -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
-            -O /etc/ppp/ac-options -L 192.0.2.1 -R 192.0.2.2 &
-          mkdir -p /run/agenix
-          printf 'user subscriber\npassword test-password\n' > /run/agenix/pppoe-wan2
           # Both R6S ports and both clients share the same campus switch.
           ip netns add campus
           ip -n campus link set lo up
@@ -148,7 +159,7 @@
     from functools import partial
 
     wait = partial(router.wait_until_succeeds, timeout=timedelta(minutes=1))
-    wan1 = "via 192.168.1.1 dev enP3p49s0"
+    wan1 = "dev ppp-wan1"
     wan2 = "dev ppp-wan2"
     default = "ip -4 -o route show default"
     managed = default + " | grep -w 'metric 100'"
@@ -165,20 +176,25 @@
     router.start()
     router.wait_for_unit("multi-user.target")
     router.wait_for_unit("test-links.service")
-    router.wait_for_unit("pppd-wan2.service")
+    router.wait_for_unit("pppd-wan1.service", timeout=timedelta(seconds=35))
+    router.wait_for_unit("pppd-wan2.service", timeout=timedelta(seconds=35))
 
-    with subtest("ECMP starts with static WAN1 and WAN2 PPPoE"):
+    with subtest("two PPPoE sessions share a peer but have independent defaults and source rules"):
         router.succeed("systemctl is-active cm-ecmp.timer")
         router.succeed("ip link show dev end0")
         wait("ip -4 -o addr show dev enP3p49s0 | grep -F '192.168.1.254/24'")
         wait("ip -4 -o addr show dev end0 | grep -F '192.168.2.2/24'")
-        wait(default + f" | grep -F '{wan1}' | grep -w 'metric 1024'")
-        wait("ip -4 route show table 10002 default | grep -F 'dev ppp-wan2'")
-        router.succeed("ip link show ppp-wan2 | grep -F 'mtu 1492'")
-        router.fail("ip link show dev to-wan2", "ip netns list | grep -w cm-wan2")
         wait(both)
-        wait("ip -4 rule show pref 18103 | grep -w 10002")
-        router.succeed("ip -4 route get 198.51.100.42 from 192.168.1.254 | grep -w enP3p49s0")
+        router.fail(default + " | grep -F 'via 192.168.1.1'", "ip netns list | grep -w cm-wan2")
+        for n in (1, 2):
+            dev = f"ppp-wan{n}"
+            router.succeed(f"ip link show {dev} | grep -F 'mtu 1492'",
+                           f"ip -4 route show table 1000{n} default | grep -F 'dev {dev}'",
+                           default + f" | grep -F 'default dev {dev}' | grep -w 'metric 50{n}'")
+            addr = router.succeed(f"ip -o -4 addr show dev {dev}")
+            assert "peer 192.0.2.1" in addr, addr
+            src = addr.split()[3].split('/')[0]
+            router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table 1000{n}'")
 
     with subtest("Wi-Fi lease supplies .254, DNS and access to both campus ranges"):
         wifi = "ip netns exec wifi "
@@ -210,18 +226,25 @@
                            "nc -z -w 2 192.168.2.1 8080")
             router.fail(prefix + "nc -z -w 2 192.168.2.1 8080")
 
-    with subtest("no credentials: WAN1 only, WAN2 modem still reachable from LAN"):
-        router.succeed("mv /run/agenix/pppoe-wan2 /run/test-credentials",
-                       "systemctl restart pppd-wan2.service")
-        wait("! " + managed)
-        router.fail("systemctl is-active pppd-wan2.service")
-        router.fail("ip -4 route show table 10002 default 2>/dev/null | grep -q .")
-        only_path("cpe1")
-        assert router.succeed(modem).strip() == "cpe2"
-        assert router.succeed("ip netns exec client2 " + modem).strip() == "cpe2"
-        router.succeed("mv /run/test-credentials /run/agenix/pppoe-wan2",
-                       "systemctl start pppd-wan2.service")
-        wait(both)
+    with subtest("missing either credential leaves the other WAN and modem access working"):
+        for n, other in ((1, "cpe2"), (2, "cpe1")):
+            secret = f"/run/agenix/pppoe-wan{n}"
+            router.succeed(f"mv {secret} /run/test-credentials", f"systemctl restart pppd-wan{n}.service")
+            wait("! " + managed)
+            wait(f"! ip -4 rule show pref {18101+n} | grep -q .")
+            router.fail(f"systemctl is-active pppd-wan{n}.service",
+                        f"ip -4 route show table 1000{n} default 2>/dev/null | grep -q .")
+            only_path(other)
+            assert router.succeed(fetch("wifi", 42)).strip() == other
+            assert router.succeed("ip netns exec client2 " + modem).strip() == "cpe2"
+            router.succeed(f"mv /run/test-credentials {secret}", f"systemctl start pppd-wan{n}.service")
+            wait(both)
+
+    with subtest("temporary WAN2 priority overrides but does not destroy ECMP"):
+        router.succeed("ip route add default dev ppp-wan2 metric 50", "systemctl start cm-ecmp.service")
+        router.succeed(both)
+        only_path("cpe2")
+        router.succeed("ip route del default dev ppp-wan2 metric 50", both)
 
     with subtest("pausing ECMP restores WAN1 before the targeted WAN2 test"):
         router.succeed("systemctl stop cm-ecmp.timer")
@@ -246,7 +269,7 @@
     with subtest("resuming ECMP restores equal weights without changing the fallback"):
         router.succeed("systemctl start cm-ecmp.timer")
         wait(both)
-        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 1024'")
+        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 501'")
 
     with subtest("real LAN and router TCP flows traverse both WANs and stay on one path per L3 pair"):
         for origin in ("client", "client2", "wifi", "router"):
@@ -279,10 +302,10 @@
         assert router.succeed(modem).strip() == "cpe2"
         wait(both)
 
-    with subtest("WAN2 carrier loss leaves only the static WAN1 default; recovery restores ECMP"):
+    with subtest("WAN2 carrier loss leaves only the WAN1 PPP default; recovery restores ECMP"):
         router.succeed("ip -n cpe2 link set eth0 down")
         wait("! " + managed)
-        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 1024'")
+        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 501'")
         only_path("cpe1")
         assert router.succeed(fetch("wifi", 42)).strip() == "cpe1"
         router.wait_until_succeeds("! ip -4 route show table 10002 default 2>/dev/null | grep -q .",
@@ -292,7 +315,9 @@
 
     with subtest("WAN1 carrier loss leaves WAN2 for LAN and router traffic, never for campus"):
         router.succeed("ip -n ap link set router down")
-        wait(managed + f" | grep -F 'default {wan2}'")
+        wait("! " + managed)
+        wait("! ip link show dev ppp-wan1")
+        router.succeed(default + f" | grep -F 'default {wan2}' | grep -w 'metric 502'")
         only_path("cpe2")
         router.succeed("ping -c 1 -W 2 10.6.18.165")
         router.succeed("ip -n campus link set lan1 down")

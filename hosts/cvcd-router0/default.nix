@@ -2,7 +2,15 @@ inputs:
 
 let
   inherit (import ../_shared.nix) user_yzx9;
-  wan2Secret = ../../secrets/pppoe-wan2.age;
+  pppSecret =
+    name:
+    let
+      file = ../../secrets + "/pppoe-${name}.age";
+    in
+    inputs.nixpkgs.lib.optional (builtins.pathExists file) {
+      age.secrets."pppoe-${name}".file = file;
+      systemd.services."pppd-${name}".restartTriggers = [ file ];
+    };
 in
 inputs.self.lib.mkNixosNanopiR6sConfiguration {
   config.my = {
@@ -18,8 +26,6 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     ./networking.nix
     ./tailscale.nix
   ]
-  ++ inputs.nixpkgs.lib.optional (builtins.pathExists wan2Secret) {
-    age.secrets.pppoe-wan2.file = wan2Secret;
-    systemd.services.pppd-wan2.restartTriggers = [ wan2Secret ];
-  };
+  ++ pppSecret "wan1"
+  ++ pppSecret "wan2";
 }
