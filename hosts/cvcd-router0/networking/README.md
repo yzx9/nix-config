@@ -31,6 +31,29 @@ sockets by source. Stopping the timer removes the overlay and source rules;
 the remaining defaults prefer WAN1. Carrier loss triggers a redial. A lost
 PPP session behind the AP relies on LCP echoes; this is not an Internet probe.
 
+## R6S interrupt affinity
+
+`router-irq-affinity.timer` pins WAN1, LAN1, WAN2 and the `company-usb` host
+controller to CPUs 4, 5, 6 and 7 respectively. CPU7 handles **all devices on
+that xHCI controller**, not just the NIC. Its interrupt may be named after
+another root hub on the same controller. IRQ and USB bus numbers can change
+at boot. A oneshot checks every 30 seconds for new IRQs or a moved/missing
+USB adapter. This does not affect PPP or routing.
+
+```sh
+journalctl -b -u router-irq-affinity --no-pager -n 20
+for file in /sys/kernel/irq/*/actions; do
+  irq=${file%/actions}; irq=${irq##*/}
+  case $(cat "$file") in
+    enP3p49s0|enP4p65s0|end0|xhci-hcd:*)
+      paste "$file" /proc/irq/"$irq"/effective_affinity_list ;;
+  esac
+done
+```
+
+Stopping `router-irq-affinity.timer` restores the previous allowed CPU lists
+for IRQs still owned by the service. Start the timer to reapply the policy.
+
 ## Provisioning and migration
 
 1. Check `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the board against

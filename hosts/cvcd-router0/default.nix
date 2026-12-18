@@ -15,6 +15,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
 
   host.imports = [
     ./networking
+    ./networking/irq-affinity.nix
     ./tailscale.nix
   ];
 }
