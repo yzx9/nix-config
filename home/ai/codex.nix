@@ -43,10 +43,12 @@ in
     mutableSettings = true;
 
     settings = {
-      model = "gpt-6.2-sol";
+      model = "gpt-6.3-astra";
+      model_reasoning_effort = "high";
 
       sandbox_mode = "workspace-write";
       approval_policy = "on-request";
+      approvals_reviewer = "auto_review";
       allow_login_shell = false;
 
       notify = [
