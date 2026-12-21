@@ -23,6 +23,7 @@ in
 {
   default = pkgs.mkShell {
     packages = with pkgs; [
+      age
       just
       jq
 

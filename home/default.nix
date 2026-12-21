@@ -1,4 +1,9 @@
-{ inputs, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 
 {
   imports = [
@@ -32,6 +37,13 @@
     ./ssh.nix
     ./worktrunk.nix
     ./yazi.nix
+  ];
+
+  age.identityPaths = [
+    "${config.home.homeDirectory}/.config/agenix/identity.txt"
+    # Keep the old identities until the existing ciphertexts are rotated.
+    "${config.home.homeDirectory}/.ssh/id_ed25519"
+    "${config.home.homeDirectory}/.ssh/id_rsa"
   ];
 
   # See: ryantm/agenix#352
