@@ -52,7 +52,7 @@ let
   };
 in
 {
-  # Decrypted at boot by the system agenix unit from the host SSH key, so it
+  # Decrypted at boot by agenix using the system age identity, so it
   # exists even with no user session. Same age file the user session
   # decrypts for the claude wrapper; owned by the service user because the
   # default root:0400 would be unreadable to it.

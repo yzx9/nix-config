@@ -39,12 +39,7 @@
     ./yazi.nix
   ];
 
-  age.identityPaths = [
-    "${config.home.homeDirectory}/.config/agenix/identity.txt"
-    # Keep the old identities until the existing ciphertexts are rotated.
-    "${config.home.homeDirectory}/.ssh/id_ed25519"
-    "${config.home.homeDirectory}/.ssh/id_rsa"
-  ];
+  age.identityPaths = [ "${config.home.homeDirectory}/.config/agenix/identity.txt" ];
 
   # See: ryantm/agenix#352
   launchd.agents.activate-agenix.config.KeepAlive.Crashed = lib.mkForce true;

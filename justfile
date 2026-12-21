@@ -157,9 +157,9 @@ proxy mode="auto_switch":
 fmt:
   nix fmt
 
-# edit an age secret with shell path-completion, e.g. `just edit-secret secrets/my_secret.age`
-edit-secret path:
-  cd secrets/ && nix run .#agenix -- -e $(basename {{path}})
+# Edit one secret using the user's native age identity.
+edit-secret $path:
+  AGENIX_RULES="$PWD/secrets/agenix-rules.nix" nix run .#agenix -- -i "$HOME/.config/agenix/identity.txt" -e "${path##*/}"
 
 # List the current PATH, one entry per line
 path:

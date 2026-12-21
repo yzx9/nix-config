@@ -56,9 +56,9 @@ for IRQs still owned by the service. Start the timer to reapply the policy.
 
 ## Provisioning and migration
 
-1. Check `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the board against
-   `system_cvcd-router0` in `secrets/agenix-rules.nix`. Preserve the matching
-   private host key across reflashes.
+1. Compare `sudo age-keygen -y /etc/agenix/identity.txt` on the board with
+   `secrets/keys/system/cvcd-router0.pub`. Preserve that private age identity
+   across reflashes. The router is a recipient of the two PPPoE files only.
 2. On a trusted workstation, run `just edit-secret secrets/pppoe-wan1.age` for
    WAN1 (use `pppoe-wan2.age` for WAN2). Enter only the corresponding peer's
    options, replacing the placeholders and escaping `"` and `\` as needed:

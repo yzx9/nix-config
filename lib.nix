@@ -13,14 +13,7 @@ let
   mkModules = cfg: [
     cfg.config
     (cfg.host or { })
-    {
-      age.identityPaths = [
-        "/etc/agenix/identity.txt"
-        # Keep the old identities until the existing ciphertexts are rotated.
-        "/etc/ssh/ssh_host_ed25519_key"
-        "/etc/ssh/ssh_host_rsa_key"
-      ];
-    }
+    { age.identityPaths = [ "/etc/agenix/identity.txt" ]; }
     (mkHMConfiguration cfg)
   ];
 

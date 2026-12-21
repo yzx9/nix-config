@@ -17,8 +17,8 @@ nix build .#PACKAGE
 General way:
 
 1. Add the host configuration to `hosts/$(hostname)/default.nix`, modify `home.nix` and `host.nix` as needed.
-2. If the host needs agenix secrets, register the appropriate system or user **public** key in
-   `secrets/agenix-rules.nix` and re-encrypt the affected secrets.
+2. Provision separate [age identities](secrets/README.md) for the system and/or user **before activation**.
+   Register only the public recipients in `secrets/keys/` and `secrets/agenix-rules.nix`, then rekey.
 3. Add the new host configuration to `hosts/default.nix`.
 4. Deploy the configuration to your host.
    - If you're adding a new host with a standalone Home Manager setup, using `nix develop` might be helpful.
