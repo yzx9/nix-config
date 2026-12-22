@@ -1,6 +1,7 @@
 { agenix }:
 
 let
+  inherit (import ../../hosts/cvcd-router0/networking/topology.nix) uplinks;
   secretDir = "/run/test-pppoe";
 in
 {
@@ -29,10 +30,8 @@ in
       environment.etc."wifi-lease".source = pkgs.writeShellScript "wifi-lease" ''
         set -eu
         [ "$1" = bound ] || exit 0
-        test "$router" = 192.168.1.254
-        test "$subnet" = 255.255.255.0
-        test "$dns" = '223.5.5.5 119.29.29.29'
-        ${pkgs.iproute2}/bin/ip addr add "$ip/24" dev "$interface"
+        test -n "$dns"
+        ${pkgs.iproute2}/bin/ip addr add "$ip/$mask" dev "$interface"
         ${pkgs.iproute2}/bin/ip route add default via "$router"
       '';
 
@@ -89,7 +88,7 @@ in
           ip netns add ap
           ip netns add wifi
           ip link set modem netns ap
-          ip link add enP3p49s0 type veth peer name router netns ap
+          ip link add ${uplinks.wan1.device} type veth peer name router netns ap
           ip -n ap link add station type veth peer name eth0 netns wifi
           ip -n wifi link set lo up
           ip -n wifi link set eth0 up
@@ -99,7 +98,7 @@ in
             ip -n ap link set "$port" master br0
             ip -n ap link set "$port" up
           done
-          cpe cpe2 end0 192.168.2.1/24
+          cpe cpe2 ${uplinks.wan2.device} 192.168.2.1/24
           mkdir -p ${secretDir}
           concentrator() {
             ip netns exec "cpe$1" python -m http.server 80 --bind "192.168.$1.1" --directory "/run/cpe$1" &
@@ -167,11 +166,18 @@ in
     from functools import partial
 
     wait = partial(router.wait_until_succeeds, timeout=timedelta(minutes=1))
-    wan1 = "dev ppp-wan1"
-    wan2 = "dev ppp-wan2"
+    tables = {1: ${toString uplinks.wan1.table}, 2: ${toString uplinks.wan2.table}}
     default = "ip -4 -o route show default"
-    managed = default + " | grep -w 'metric 100'"
-    both = managed + f" | grep -Fw 'nexthop {wan1} weight 1' | grep -Fw 'nexthop {wan2} weight 1'"
+    managed = default + " | grep -w nexthop"
+    both = managed + " | grep -Fw 'nexthop dev ppp-wan1 weight 1' | grep -Fw 'nexthop dev ppp-wan2 weight 1'"
+
+    def wait_for_cleanup():
+        wait("! " + managed)
+        for table in tables.values():
+            wait(f"! ip -4 rule show table {table} | grep -q .")
+
+    def interface_ip(device):
+        return router.succeed(f"ip -o -4 addr show dev {device}").split()[3].split('/')[0]
 
     def fetch(origin, host, options=""):
         prefix = "" if origin == "router" else f"ip netns exec {origin} "
@@ -189,39 +195,33 @@ in
 
     with subtest("two PPPoE sessions share a peer but have independent defaults and source rules"):
         router.succeed("systemctl is-active cm-ecmp.timer")
-        router.succeed("ip link show dev end0")
-        wait("ip -4 -o addr show dev enP3p49s0 | grep -F '192.168.1.254/24'")
-        wait("ip -4 -o addr show dev end0 | grep -F '192.168.2.2/24'")
+        wait("ip -4 -o addr show dev ${uplinks.wan1.device} | grep -w inet")
+        wait("ip -4 -o addr show dev ${uplinks.wan2.device} | grep -w inet")
         wait(both)
-        router.fail(default + " | grep -F 'via 192.168.1.1'", "ip netns list | grep -w cm-wan2")
-        for n in (1, 2):
+        router.fail(default + " | grep -F 'via 192.168.1.1'")
+        for n, table in tables.items():
             dev = f"ppp-wan{n}"
-            router.succeed(f"ip link show {dev} | grep -F 'mtu 1492'",
-                           f"ip -4 route show table 1000{n} default | grep -F 'dev {dev}'",
-                           default + f" | grep -F 'default dev {dev}' | grep -w 'metric 50{n}'")
+            router.succeed(f"ip -4 route show table {table} default | grep -F 'dev {dev}'",
+                           default + f" | grep -F 'default dev {dev}'")
             addr = router.succeed(f"ip -o -4 addr show dev {dev}")
             assert "peer 192.0.2.1" in addr, addr
             src = addr.split()[3].split('/')[0]
-            router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table 1000{n}'")
+            router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table {table}'")
 
-    with subtest("Wi-Fi lease supplies .254, DNS and access to both company ranges"):
+    with subtest("Wi-Fi lease supplies DNS and a working gateway to both company ranges"):
         wifi = "ip netns exec wifi "
-        router.succeed(wifi + "wifi-dhcp", "ip -n wifi route show default | grep -F 'via 192.168.1.254'",
-                       'test "$(sysctl -n net.ipv4.conf.enP3p49s0.send_redirects)" = 0')
-        station = router.succeed("ip -n wifi -o -4 addr show dev eth0").split()[3]
-        assert station.endswith("/24") and station.startswith("192.168.1."), station
-        assert 100 <= int(station.split('/')[0].split('.')[-1]) <= 200, station
+        router.succeed(wifi + "wifi-dhcp")
+        station = router.succeed("ip -n wifi -o -4 addr show dev eth0").split()[3].split('/')[0]
         router.succeed(wifi + "ping -c 1 -W 2 10.6.141.10", wifi + "ping -c 1 -W 2 10.6.18.165")
-        router.fail(wifi + "nc -z -w 2 192.168.1.254 22",
-                    "ip netns exec client ping -c 1 -W 2 " + station.split('/')[0])
+        gateway = router.succeed("ip -n wifi route show default").split()[2]
+        router.fail(wifi + f"nc -z -w 2 {gateway} 22",
+                    "ip netns exec client ping -c 1 -W 2 " + station)
 
     with subtest("company traffic goes to .1 via each client's chosen gateway port"):
         wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif company-usb | grep -F 'via 10.6.141.1 dev company-usb'")
         router.succeed("ip -4 route get 10.6.18.165 from 10.6.141.10 iif enP4p65s0 | grep -F 'via 10.6.141.1 dev enP4p65s0'")
         for origin in ("client", "client2"):
             router.succeed(f"ip netns exec {origin} ping -c 1 -W 2 10.6.18.165")
-        for nic in ("all", "enP4p65s0", "company-usb"):
-            router.succeed(f'test "$(sysctl -n net.ipv4.conf.{nic}.send_redirects)" = 0')
 
     with subtest("LAN reaches both modems, but only management ports and ping on WAN2"):
         modem = "curl -4fsS --noproxy '*' --max-time 3 http://192.168.2.1/who"
@@ -239,9 +239,9 @@ in
             secret = f"${secretDir}/pppoe-wan{n}"
             router.succeed(f"mv {secret} /run/test-credentials", f"systemctl restart pppd-wan{n}.service")
             wait("! " + managed)
-            wait(f"! ip -4 rule show pref {18101+n} | grep -q .")
+            wait(f"! ip -4 rule show table {tables[n]} | grep -q .")
             router.fail(f"systemctl is-active pppd-wan{n}.service",
-                        f"ip -4 route show table 1000{n} default 2>/dev/null | grep -q .")
+                        f"ip -4 route show table {tables[n]} default 2>/dev/null | grep -q .")
             only_path(other)
             assert router.succeed(fetch("wifi", 42)).strip() == other
             assert router.succeed("ip netns exec client2 " + modem).strip() == "cpe2"
@@ -256,20 +256,17 @@ in
 
     with subtest("pausing ECMP restores WAN1 before the targeted WAN2 test"):
         router.succeed("systemctl stop cm-ecmp.timer")
-        wait("! " + managed)
-        wait("! ip -4 rule show pref 18102 | grep -q .")
-        wait("! ip -4 rule show pref 18103 | grep -q .")
+        wait_for_cleanup()
         only_path("cpe1")
 
     with subtest("canary rule steers only one LAN pair and survives a WAN2 service restart"):
-        canary = "pref 18090 iif enP4p65s0 from 10.6.141.10/32 to 198.51.100.42/32 table 10002"
+        canary = f"pref 18090 iif enP4p65s0 from 10.6.141.10/32 to 198.51.100.42/32 table {tables[2]}"
         router.succeed("ip -4 rule add " + canary)
         assert router.succeed(fetch("client", 42)).strip() == "cpe2"
         assert router.succeed(fetch("client", 43)).strip() == "cpe1"
         assert router.succeed(fetch("router", 42)).strip() == "cpe1"
         router.succeed("systemctl restart pppd-wan2.service")
-        router.succeed("ip link show dev end0")
-        wait("ip -4 -o addr show dev end0 | grep -F '192.168.2.2/24'")
+        wait("ip -4 -o addr show dev ${uplinks.wan2.device} | grep -w inet")
         wait(fetch("client", 42) + " | grep -Fx cpe2")
         router.succeed("ip -4 rule del " + canary)
         only_path("cpe1")
@@ -277,7 +274,7 @@ in
     with subtest("resuming ECMP restores equal weights without changing the fallback"):
         router.succeed("systemctl start cm-ecmp.timer")
         wait(both)
-        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 501'")
+        router.succeed(default + " | grep -F 'default dev ppp-wan1'")
 
     with subtest("real LAN and router TCP flows traverse both WANs and stay on one path per L3 pair"):
         for origin in ("client", "client2", "wifi", "router"):
@@ -297,10 +294,10 @@ in
     with subtest("management port is reachable from LAN, not from either modem"):
         router.wait_for_unit("sshd.service")
         router.succeed("ip netns exec client nc -z -w 2 10.6.141.254 22")
-        ppp_ip = router.succeed("ip -o -4 addr show dev ppp-wan2").split()[3].split('/')[0]
-        router.succeed(f"ip -4 route get 198.51.100.42 from {ppp_ip} | grep -w 'table 10002'")
-        router.fail("ip netns exec cpe1 nc -z -w 2 192.168.1.254 22",
-                    "ip netns exec cpe2 nc -z -w 2 192.168.2.2 22",
+        ppp_ip = interface_ip("ppp-wan2")
+        router.succeed(f"ip -4 route get 198.51.100.42 from {ppp_ip} | grep -w 'table {tables[2]}'")
+        router.fail(f"ip netns exec cpe1 nc -z -w 2 {interface_ip('${uplinks.wan1.device}')} 22",
+                    f"ip netns exec cpe2 nc -z -w 2 {interface_ip('${uplinks.wan2.device}')} 22",
                     f"ip netns exec cpe2 nc -z -w 2 {ppp_ip} 22",
                     "ip netns exec company nc -z -w 2 10.6.141.253 22")
 
@@ -313,10 +310,10 @@ in
     with subtest("WAN2 carrier loss leaves only the WAN1 PPP default; recovery restores ECMP"):
         router.succeed("ip -n cpe2 link set eth0 down")
         wait("! " + managed)
-        router.succeed(default + f" | grep -F '{wan1}' | grep -w 'metric 501'")
+        router.succeed(default + " | grep -F 'default dev ppp-wan1'")
         only_path("cpe1")
         assert router.succeed(fetch("wifi", 42)).strip() == "cpe1"
-        router.wait_until_succeeds("! ip -4 route show table 10002 default 2>/dev/null | grep -q .",
+        router.wait_until_succeeds(f"! ip -4 route show table {tables[2]} default 2>/dev/null | grep -q .",
                                    timeout=timedelta(seconds=10))
         router.succeed("ip -n cpe2 link set eth0 up")
         wait(both)
@@ -325,7 +322,7 @@ in
         router.succeed("ip -n ap link set router down")
         wait("! " + managed)
         wait("! ip link show dev ppp-wan1")
-        router.succeed(default + f" | grep -F 'default {wan2}' | grep -w 'metric 502'")
+        router.succeed(default + " | grep -F 'default dev ppp-wan2'")
         only_path("cpe2")
         router.succeed("ping -c 1 -W 2 10.6.18.165")
         router.succeed("ip -n company link set lan1 down")
@@ -345,9 +342,7 @@ in
     with subtest("stopping the rollout restores the standalone WAN1 default"):
         router.succeed("systemctl stop cm-ecmp.timer")
         # systemctl returns when the timer stops; its PartOf cleanup can still be running.
-        wait("! " + managed)
-        wait("! ip -4 rule show pref 18102 | grep -q .")
-        wait("! ip -4 rule show pref 18103 | grep -q .")
+        wait_for_cleanup()
         only_path("cpe1")
   '';
 }

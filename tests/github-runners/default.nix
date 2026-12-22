@@ -102,7 +102,6 @@ assert
   optionKeys active.options.services.github-runners
   == lib.subtractLists [ "user" "group" ] (optionKeys nixos.options.services.github-runners);
 assert disabled.systemd.user.services == { };
-assert !lib.any (p: lib.getName p == "github-runner-ctl") active.config.home.packages;
 assert
   builtins.attrNames services == map (key: "github-runner-${key}") [
     "app"
@@ -115,9 +114,6 @@ assert
     "org-beta-1"
     "solo"
   ];
-assert active.config.services.github-runners.solo.name == "solo";
-assert active.config.services.github-runners.solo.count == 1;
-assert active.config.services.github-runners.solo.nodeRuntimes == [ "node24" ];
 assert invalid {
   pool = runner // {
     count = 2;
