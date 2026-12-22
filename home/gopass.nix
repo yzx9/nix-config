@@ -24,7 +24,7 @@ lib.mkMerge [
 
         age = {
           agent-enabled = true;
-          agent-timeout = 3600;
+          agent-timeout = 7200; # 2h
         };
 
         show = {
