@@ -11,15 +11,19 @@ let
       ]) hosts
     );
 
-  mkSettingsForHosts = hosts: user: {
-    "${concatKnownHostsWithSuffix hosts}" = mkSettingsForHost user;
+  legacy = [ config.age.secrets.id-auth-legacy.path ];
+  # TODO: Keep the old key second until all servers have received the new public key.
+  preferred = legacy ++ [ config.age.secrets.id-auth.path ];
+
+  mkSettingsForHost = user: identityFile: {
+    inherit user identityFile;
+    identitiesOnly = "yes";
   };
 
-  mkSettingsForHost = user: {
-    inherit user;
-    forwardAgent = "yes";
-    identityFile = "${config.home.homeDirectory}/.ssh/id_auth_legacy";
-    identitiesOnly = "yes";
+  mkSettingsForHosts = hosts: user: identityFile: {
+    "${concatKnownHostsWithSuffix hosts}" = mkSettingsForHost user identityFile // {
+      forwardAgent = "yes";
+    };
   };
 in
 lib.mkMerge [
@@ -29,6 +33,13 @@ lib.mkMerge [
         enable = config.my.host.personal;
         file = ../secrets/ssh-config.age;
         path = "${config.home.homeDirectory}/.ssh/config-agenix";
+      };
+
+      id-auth = {
+        enable = config.my.host.trusted;
+        file = ../secrets/id-auth.age;
+        path = "${config.home.homeDirectory}/.ssh/id_auth";
+        mode = "400";
       };
 
       id-auth-legacy = {
@@ -72,13 +83,14 @@ lib.mkMerge [
   }
 
   (lib.mkIf config.my.host.personal {
+    home.file.".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
     home.file.".ssh/id_auth_legacy.pub".source = ../secrets/id-auth-legacy.pub;
 
     programs.ssh = {
       includes = lib.optional config.my.host.personal config.age.secrets.ssh-config.path;
 
       settings = {
-        "yzx9-pie" = mkSettingsForHost config.my.user.name;
+        "yzx9-pie yzx9-pie-lan" = mkSettingsForHost config.my.user.name legacy;
 
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
@@ -91,8 +103,13 @@ lib.mkMerge [
       // (lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (HostName: {
         inherit HostName;
       }))
-      // (mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] config.my.user.name)
-      // (mkSettingsForHosts [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx");
+      // (mkSettingsForHosts [
+        "yzx9-ws"
+        "yzx9-rpi5"
+        "yzx9-r6s"
+        "cvcd-router0"
+      ] config.my.user.name preferred)
+      // (mkSettingsForHosts [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx" legacy);
     };
   })
 ]

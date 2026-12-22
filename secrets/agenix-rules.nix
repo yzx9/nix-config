@@ -75,6 +75,7 @@ in
   # trusted only
   "id-git.age".publicKeys = trusted;
   "id-github.age".publicKeys = trusted;
+  "id-auth.age".publicKeys = trusted;
   "id-auth-legacy.age".publicKeys = trusted;
   "id-builder.age".publicKeys = trusted;
 }

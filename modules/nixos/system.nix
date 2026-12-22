@@ -91,7 +91,10 @@ in
       ++ lib.optionals config.networking.networkmanager.enable [ "networkmanager" ];
       # packages = with pkgs; [];
 
-      openssh.authorizedKeys.keyFiles = [ ../../secrets/id-auth-legacy.pub ];
+      openssh.authorizedKeys.keyFiles = [
+        ../../secrets/id-auth.pub
+        ../../secrets/id-auth-legacy.pub
+      ];
     };
   };
 
