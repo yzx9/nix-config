@@ -93,7 +93,6 @@ in
 
       openssh.authorizedKeys.keyFiles = [
         ../../secrets/id-auth.pub
-        ../../secrets/id-auth-legacy.pub
       ];
     };
   };

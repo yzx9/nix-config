@@ -11,9 +11,8 @@ let
       ]) hosts
     );
 
-  legacy = [ config.age.secrets.id-auth-legacy.path ];
-  # TODO: Keep the old key second until all servers have received the new public key.
-  preferred = legacy ++ [ config.age.secrets.id-auth.path ];
+  legacy = config.age.secrets.id-auth-legacy.path;
+  preferred = config.age.secrets.id-auth.path;
 
   mkSettingsForHost = user: identityFile: {
     inherit user identityFile;
