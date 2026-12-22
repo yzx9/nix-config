@@ -7,6 +7,7 @@
 }:
 
 {
+
   # Nix
   nix = {
     enable = true;
@@ -19,6 +20,9 @@
       automatic = lib.mkDefault true;
       options = lib.mkDefault "--delete-older-than 7d";
     };
+
+    # Pinning self also includes the configuration repository in the system closure.
+    registry.yzx9.flake = inputs.self;
 
     settings = {
       # Enable flakes globally
@@ -35,19 +39,6 @@
 
         # "https://nix-community.cachix.org"
         "https://yzx9.cachix.org"
-      ];
-
-      trusted-public-keys = [
-        "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
-        # "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-        "yzx9.cachix.org-1:h2efDUniPK7YZAKoWZUbKH9nnxsawcKXqRjAYGkNwig="
-      ];
-
-      builders-use-substitutes = true;
-
-      trusted-users = [
-        "root"
-        config.my.user.name
       ];
     };
   };

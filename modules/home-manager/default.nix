@@ -15,5 +15,7 @@
 
     ../../home
     ../_shared/nix.nix
+
+    ./nix.nix
   ];
 }

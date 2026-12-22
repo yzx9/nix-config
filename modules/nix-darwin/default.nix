@@ -7,7 +7,7 @@
 
     ../_shared/apps.nix
     ../_shared/nix.nix
-    ../_shared/nix-registry.nix
+    ../_shared/nix-system.nix
     ../_shared/options.nix
 
     ./aerospace.nix
