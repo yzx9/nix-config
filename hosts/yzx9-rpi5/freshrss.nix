@@ -2,28 +2,7 @@
 
 let
   virtualHost = "freshrss";
-
-  # Custom configuration for FreshRSS.
-  # Only used before the first run, edit `/var/lib/freshrss/config.php after the install process is completed
-  configCustom = pkgs.writeText "freshrss-config.custom.php" ''
-    <?php
-
-    return [
-      'curl_options' => [
-        # Options to use a proxy for retrieving feeds.
-        CURLOPT_PROXYTYPE => CURLPROXY_HTTP,
-        CURLOPT_PROXY => '127.0.0.1',
-        CURLOPT_PROXYPORT => ${toString config.my.proxy.selfHost.httpPublicPort},
-      ]
-    ];
-  '';
-
-  # Override FreshRSS package to include custom configuration file.
-  package = pkgs.freshrss.overrideAttrs (prev: {
-    postInstall = (prev.postInstall or "") + ''
-      cp ${configCustom} $out/config.custom.php
-    '';
-  });
+  proxy = "127.0.0.1:${toString config.my.proxy.selfHost.httpPublicPort}";
 in
 {
   age.secrets."freshrss-pwd" = {
@@ -33,9 +12,10 @@ in
   };
 
   services.freshrss = {
-    inherit package virtualHost;
+    inherit virtualHost;
 
     enable = true;
+    internalHostAllowlist = [ proxy ];
     baseUrl = "127.0.0.1";
     defaultUser = config.my.user.name;
     passwordFile = config.age.secrets."freshrss-pwd".path;
@@ -65,8 +45,32 @@ in
     # forceSSL = true;
   };
 
-  # `passwordFile` is consumed by the `freshrss-config` oneshot service.
-  systemd.services.freshrss-config.restartTriggers = [
-    "${config.age.secrets."freshrss-pwd".file}"
-  ];
+  systemd.services.freshrss-config = {
+    # `passwordFile` is consumed by the `freshrss-config` oneshot service.
+    restartTriggers = [ "${config.age.secrets."freshrss-pwd".file}" ];
+
+    # Apply after both install and reconfigure, without persisting extra defaults.
+    postStart = ''
+      ${pkgs.php}/bin/php <<'PHP'
+      <?php
+      require 'constants.php';
+      require 'lib/lib_rss.php';
+
+      Minz_Configuration::register('system', DATA_PATH . '/config.php');
+      $config = Minz_Configuration::get('system');
+      $options = $config->param('curl_options', []);
+      $options[CURLOPT_PROXYTYPE] = CURLPROXY_HTTP;
+      // FreshRSS checks the allowlist against CURLOPT_PROXY alone.
+      $options[CURLOPT_PROXY] = '${proxy}';
+      unset($options[CURLOPT_PROXYPORT]);
+
+      if ($options !== $config->param('curl_options', [])) {
+          $config->curl_options = $options;
+          if (!$config->save()) {
+              throw new RuntimeException('Failed to save FreshRSS proxy settings');
+          }
+      }
+      PHP
+    '';
+  };
 }
