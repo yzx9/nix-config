@@ -8,7 +8,7 @@
 let
   host = "cvcd-gpu1";
   count = 2;
-  workDirBase = "/fs/shared/nex";
+  workDirBase = "/data/nex";
 
   runners = lib.genAttrs' (lib.range 1 count) (
     id:
