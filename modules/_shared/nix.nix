@@ -15,14 +15,19 @@
     # Auto upgrade nix package and the daemon service.
     package = pkgs.nix;
 
+    # Resolve <nixpkgs> through the flake registry.
+    nixPath = [
+      "nixpkgs=flake:nixpkgs"
+    ];
+
+    # Pinning self also includes the configuration repository in the system closure.
+    registry.yzx9.flake = inputs.self;
+
     # do garbage collection weekly to keep disk usage low
     gc = {
       automatic = lib.mkDefault true;
       options = lib.mkDefault "--delete-older-than 7d";
     };
-
-    # Pinning self also includes the configuration repository in the system closure.
-    registry.yzx9.flake = inputs.self;
 
     settings = {
       # Enable flakes globally
