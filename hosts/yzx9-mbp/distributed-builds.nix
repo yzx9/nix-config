@@ -1,10 +1,21 @@
+{ config, pkgs, ... }:
+
 {
-  # When first time building, you need to run
-  # > sudo launchctl kickstart -k system/org.nixos.nix-daemon
+  # The daemon doesn't inherit the login shell's PATH. Both need OpenSSH 10.6+
+  # for the non-experimental ssh-mldsa44-ed25519 key format.
+  environment.systemPackages = [ pkgs.openssh ];
+  launchd.daemons.nix-daemon.path = [
+    pkgs.openssh
+    "/usr/bin"
+    "/bin"
+    "/usr/sbin"
+    "/sbin"
+  ];
+
   age.secrets = {
-    id-auth = {
-      file = ../../secrets/id-auth.age;
-      path = "/var/root/.ssh/id_auth";
+    id-builder = {
+      file = ../../secrets/id-builder.age;
+      path = "/var/root/.ssh/id_builder";
       owner = "root";
       group = "wheel";
       mode = "400";
@@ -12,7 +23,7 @@
 
     ssh-config = {
       file = ../../secrets/ssh-config.age;
-      # do not put it to /etc/ssh/ssh_config.d/xxx, id_auth is not a system-wide setting
+      # Keep the host routing settings private to root.
       path = "/var/root/.ssh/config";
       owner = "root";
       group = "wheel";
@@ -32,9 +43,9 @@
       # The details of the connection (user, port, url etc.)
       # are taken from your "~/.ssh/config" file.
       hostName = "yzx9-ws";
-      # sshUser = "";
-      # sshKey = "/etc/nix/builder_ed25519";
-      # publicHostKey = "";
+      sshUser = "nix-ssh";
+      sshKey = config.age.secrets.id-builder.path;
+      protocol = "ssh-ng";
 
       # CPU architecture of the builder, and the operating system it runs.
       # See https://github.com/NixOS/nixpkgs/blob/nixos-unstable/lib/systems/flake-systems.nix
@@ -45,10 +56,6 @@
         "x86_64-linux"
         "aarch64-linux" # QEMU emulation
       ];
-      # system = "x86_64-linux";
-
-      # Nix custom ssh-variant that avoids lots of "trusted-users" settings pain
-      protocol = "ssh-ng";
 
       # default is 1 but may keep the builder idle in between builds
       maxJobs = 4;

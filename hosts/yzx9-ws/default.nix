@@ -41,6 +41,13 @@ inputs.self.lib.mkNixosConfiguration {
     # enable binfmt QEMU
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
+    # The builder can only run nix-daemon --stdio, not a login shell.
+    nix.sshServe = {
+      enable = true;
+      protocol = "ssh-ng";
+      keys = [ "restrict ${inputs.nixpkgs.lib.fileContents ../../secrets/id-builder.pub}" ];
+    };
+
     # Start the user manager at boot, before any SSH login.
     users.users.${user_yzx9.name}.linger = true;
 
