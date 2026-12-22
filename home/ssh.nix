@@ -49,6 +49,8 @@ lib.mkMerge [
       };
     };
 
+    services.ssh-agent.enable = config.my.host.trusted;
+
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;

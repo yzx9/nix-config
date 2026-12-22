@@ -21,11 +21,6 @@ lib.mkMerge [
 
       defaultCacheTtl = 60480000;
       maxCacheTtl = 60480000;
-
-      enableSshSupport = true;
-      defaultCacheTtlSsh = 60480000;
-      maxCacheTtlSsh = 60480000;
-
     };
   }
 

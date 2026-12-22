@@ -53,10 +53,7 @@ in
 
   # https://github.com/nix-darwin/nix-darwin/blob/master/modules/programs/gnupg.nix
   # try `pkill gpg-agent` if you have issues(such as `no pinentry`)
-  programs.gnupg.agent = {
-    enable = true;
-    enableSSHSupport = true;
-  };
+  programs.gnupg.agent.enable = true;
 
   users.users = {
     ${username} = {
