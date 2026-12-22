@@ -18,7 +18,7 @@ let
   mkSettingsForHost = user: {
     inherit user;
     forwardAgent = "yes";
-    identityFile = "${config.home.homeDirectory}/.ssh/id_auth";
+    identityFile = "${config.home.homeDirectory}/.ssh/id_auth_legacy";
     identitiesOnly = "yes";
   };
 in
@@ -31,10 +31,10 @@ lib.mkMerge [
         path = "${config.home.homeDirectory}/.ssh/config-agenix";
       };
 
-      id-auth = {
+      id-auth-legacy = {
         enable = config.my.host.trusted;
-        file = ../secrets/id-auth.age;
-        path = "${config.home.homeDirectory}/.ssh/id_auth";
+        file = ../secrets/id-auth-legacy.age;
+        path = "${config.home.homeDirectory}/.ssh/id_auth_legacy";
         mode = "400";
       };
     };
@@ -72,7 +72,7 @@ lib.mkMerge [
   }
 
   (lib.mkIf config.my.host.personal {
-    home.file.".ssh/id_auth.pub".source = ../secrets/id-auth.pub;
+    home.file.".ssh/id_auth_legacy.pub".source = ../secrets/id-auth-legacy.pub;
 
     programs.ssh = {
       includes = lib.optional config.my.host.personal config.age.secrets.ssh-config.path;

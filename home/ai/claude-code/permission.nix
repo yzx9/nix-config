@@ -138,7 +138,9 @@ override protections for credentials, secrets, or destructive operations."
 
       # Default read behavior: read access to the entire computer
       filesystem = {
-        allowRead = lib.optionals config.age.secrets.id-auth.enable [ config.age.secrets.id-auth.path ];
+        allowRead = lib.optionals config.age.secrets.id-auth-legacy.enable [
+          config.age.secrets.id-auth-legacy.path
+        ];
 
         allowWrite = [
           "~/.cache/"

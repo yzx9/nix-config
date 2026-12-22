@@ -10,6 +10,7 @@ let
     assert c.my.host.personal == personal && hm.my.host.personal == personal;
     assert (c.nix.registry ? yzx9) == personal;
     assert (hm.programs.git.settings ? user.email) == personal;
+    assert (hm.home.file ? ".ssh/id_auth_legacy.pub") == personal;
     assert (hm.home.file ? ".ssh/id_git.pub") == personal;
     assert (hm.programs.ssh.settings ? yzx9-r6s) == personal;
     assert builtins.all (s: (hm.age.secrets.${s}.enable or false) == personal) [
@@ -41,7 +42,7 @@ assert builtins.any (
   a: !a.assertion && a.message == "my.host.trusted requires my.host.personal to be true."
 ) invalid.assertions;
 assert builtins.all (key: !(shared.age.secrets.${key}.enable or false)) [
-  "id-auth"
+  "id-auth-legacy"
   "id-github"
   "id-git"
   "llm-api-keys"
