@@ -49,15 +49,13 @@ lib.mkMerge [
       };
     };
 
-    services.ssh-agent.enable = config.my.host.trusted;
-
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
 
       settings = {
         "*" = {
-          AddKeysToAgent = "yes";
+          AddKeysToAgent = "no";
           ForwardAgent = false;
           ForwardX11 = false;
           ServerAliveInterval = 0;
@@ -113,4 +111,42 @@ lib.mkMerge [
       // (mkSettingsForHosts [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx" legacy);
     };
   })
+
+  (
+    let
+      agentKeys = [
+        config.age.secrets.id-auth.path
+        config.age.secrets.id-git.path
+        config.age.secrets.id-github.path
+      ];
+    in
+    lib.mkIf config.my.host.trusted {
+      services.ssh-agent.enable = true;
+
+      programs.zsh.initContent = ''
+        () {
+          [[ -z $SSH_CONNECTION && -S $SSH_AUTH_SOCK ]] || return 0
+
+          local key algo blob comment identities
+          local -A loaded
+
+          # Index identities already loaded in the agent.
+          identities=$(ssh-add -L) || [[ $? == 1 ]] || return 0
+          while read -r algo blob comment; do
+            [[ -n $blob ]] && loaded[$blob]=1
+          done <<< "$identities"
+
+          # Add missing identities only.
+          for key in ${lib.escapeShellArgs agentKeys}; do
+            [[ -r $key && -r $key.pub ]] || continue
+            read -r algo blob comment < "$key.pub" || continue
+            [[ -n $blob ]] || continue
+            (( $+loaded[$blob] )) && continue
+
+            ssh-add -q "$key" && loaded[$blob]=1
+          done
+        }
+      '';
+    }
+  )
 ]
