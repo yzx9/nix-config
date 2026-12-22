@@ -32,8 +32,6 @@ let
   );
 in
 {
-  age.secrets.nex-runner-pat.file = ../../secrets/nex-runner-pat.age;
-
   # Fixed user/group so the runner's workspace keeps stable ownership across service restarts
   users.users.github-runner = {
     isSystemUser = true;
@@ -60,8 +58,13 @@ in
     enable = true;
     url = "https://github.com/yzx9/nex";
     name = "yzx9-ws-nex-1";
-    tokenFile = config.age.secrets.nex-runner-pat.path;
     extraLabels = [ "deploy" ];
+
+    # Keep the file after expiry: NixOS compares it on every start. Supply a
+    # fresh token only when registering or changing registration settings.
+    tokenFile = "/var/lib/github-runner/nex-registration-token";
+    tokenType = "registration";
+    replace = true;
 
     # Move the checkout workspace off /run (tmpfs, RAM-limited, wiped on stop)
     # and pin a fixed user/group (disables DynamicUser).
@@ -88,13 +91,13 @@ in
     ip saddr 172.16.0.0/12 tcp dport ${toString config.my.proxy.selfHost.httpPublicPort} accept
   '';
 
-  # The runner's unit runs with ProtectSystem=strict: the whole filesystem
-  # is read-only to its processes except the paths explicitly granted
-  # (BindPaths workDir, StateDirectory). The docker CLI config dir must be
-  # writable — `docker build` makes buildx mkdir $DOCKER_CONFIG/buildx there.
-  systemd.services."github-runner-nex-1".serviceConfig.ReadWritePaths = [
-    "/var/lib/github-runner/docker-cli-config"
-  ];
+  systemd.services."github-runner-nex-1" = {
+    # Fail before NixOS wipes the runner identity if the token file is missing.
+    unitConfig.AssertFileNotEmpty = config.services.github-runners.nex-1.tokenFile;
+
+    # With ProtectSystem=strict, buildx needs explicit write access to DOCKER_CONFIG.
+    serviceConfig.ReadWritePaths = [ "/var/lib/github-runner/docker-cli-config" ];
+  };
 
   # Daily workDir cleanup, gated on a 100 GiB size threshold
   systemd.services.github-runner-nex-1-workdir-cleanup = {

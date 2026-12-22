@@ -60,7 +60,6 @@ in
   "frpc.toml.age".publicKeys = personal;
   "lab-account.age".publicKeys = personal;
   "llm-api-keys.age".publicKeys = personal;
-  "nex-runner-pat.age".publicKeys = personal;
   "radicale-auth.age".publicKeys = personal;
   "readeck-env.age".publicKeys = personal;
   "ssh-config.age".publicKeys = personal;
