@@ -15,6 +15,7 @@
     ./homebrew.nix
     ./networking.nix
     ./nix.nix
+    ./ssh.nix
     ./system.nix
     ./tailscale.nix
   ];

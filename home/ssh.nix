@@ -96,7 +96,8 @@ lib.mkMerge [
         inherit HostName;
       }))
       // (mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ])
-      // (mkSettingsForLegacyHosts [ "yzx9-pie" ] [ "lan" ] // { forwardAgent = "no"; })
+      // (mkSettingsForLegacyHosts [ "yzx9-mbp" ] [ ])
+      // (mkSettingsForLegacyHosts [ "yzx9-pie" ] [ "lan" ])
       // (mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ]);
     };
   })
