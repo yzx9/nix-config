@@ -52,25 +52,6 @@ in
   # started in user sessions.
   programs.gnupg.agent.enable = true;
 
-  # List services that you want to enable:
-
-  # Enable the OpenSSH daemon.
-  services.openssh = {
-    enable = true;
-    openFirewall = true;
-
-    settings = {
-      AuthenticationMethods = "publickey";
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-    };
-
-    extraConfig = ''
-      StreamLocalBindUnlink yes # automatic removal of stale sockets when connecting to the remote machine.
-    '';
-  };
-
   # Define a user account.
   users = {
     defaultUserShell = pkgs.zsh;
@@ -87,10 +68,6 @@ in
       ]
       ++ lib.optionals config.networking.networkmanager.enable [ "networkmanager" ];
       # packages = with pkgs; [];
-
-      openssh.authorizedKeys.keyFiles = [
-        ../../secrets/id-auth.pub
-      ];
     };
   };
 
