@@ -1,4 +1,9 @@
-{ config, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 
 let
   cfg = config.my.nvidia;
@@ -8,35 +13,12 @@ lib.mkIf cfg.enable {
     "nvidia-x11"
     "nvidia-settings"
     "nvidia-persistenced"
-
-    "cuda-merged"
-    "cuda_cccl"
-    "cuda_cudart"
-    "cuda_cuobjdump"
-    "cuda_cupti"
-    "cuda_cuxxfilt"
-    "cuda_gdb"
-    "cuda_nvcc"
-    "cuda_nvdisasm"
-    "cuda_nvrtc"
-    "cuda_nvtx"
-    "cuda_nvprune"
-    "cuda_nvml_dev"
-    "cuda_profiler_api"
-    "cuda_sanitizer_api"
-    "cudnn"
-    "libcublas"
-    "libcufft"
-    "libcufile"
-    "libcurand"
-    "libcusolver"
-    "libcusparse"
-    "libcusparse_lt"
-    "libnvjitlink"
-    "libnpp"
   ];
 
-  nixpkgs.config.cudaSupport = true;
+  nixpkgs.config = {
+    cudaSupport = true;
+    allowUnfreePredicate = pkgs._cuda.lib.allowUnfreeCudaPredicate;
+  };
 
   # Using the nixos-cuda cache
   nix.settings = {
