@@ -166,6 +166,10 @@ in
       enable = lib.mkEnableOption "docker";
       rootless = mkEnabledOption "rootless";
     };
+
+    chatgpt.enable = lib.mkEnableOption "ChatGPT desktop application" // {
+      default = config.my.host.daily && config.my.host.gui;
+    };
   };
 
   config.assertions = lib.optional config.my.host.trusted {

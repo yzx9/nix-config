@@ -17,11 +17,15 @@ inputs.self.lib.mkNixosConfiguration {
     };
 
     proxy.selfHost.enable = true;
+
     nvidia.enable = true;
+
     docker = {
       enable = true;
       rootless = false;
     };
+
+    chatgpt.enable = true;
   };
 
   home.imports = [ ./codex-app-server.nix ];

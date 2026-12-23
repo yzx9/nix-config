@@ -1,6 +1,7 @@
 {
   allowUnfreePackages = [
     "chatgpt"
+    "chatgpt-primary-runtime"
     "claude-code"
     "copilot-language-server"
     "firefox-esr-140-bin-unwrapped"
