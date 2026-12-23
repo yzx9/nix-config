@@ -77,7 +77,7 @@ in
       };
     };
 
-    allowUnfreePredicate = lib.mkOption {
+    allowUnfreePackages = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
       description = "List of unfree package names to allow";

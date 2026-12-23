@@ -4,7 +4,7 @@ let
   cfg = config.my.nvidia;
 in
 lib.mkIf cfg.enable {
-  my.allowUnfreePredicate = [
+  my.allowUnfreePackages = [
     "nvidia-x11"
     "nvidia-settings"
     "nvidia-persistenced"

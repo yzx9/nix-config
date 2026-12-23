@@ -56,7 +56,7 @@
 
     config = {
       # Share the package policy with standalone packages and Home Manager.
-      allowUnfreePackages = config.my.allowUnfreePredicate;
+      allowUnfreePackages = config.my.allowUnfreePackages;
 
       # Allow insecure packages. Wired here because this is the only `_shared`
       # module imported by home-manager too, so insecure packages are permitted
@@ -70,7 +70,7 @@
       nixpkgs-config = (import ./nixpkgs-config.nix);
     in
     {
-      allowUnfreePredicate = nixpkgs-config.allowUnfreePackages;
+      allowUnfreePackages = nixpkgs-config.allowUnfreePackages;
       permittedInsecurePackages = nixpkgs-config.permittedInsecurePackages;
     };
 }
