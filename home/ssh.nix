@@ -1,29 +1,24 @@
 { config, lib, ... }:
 
 let
-  concatKnownHostsWithSuffix =
-    hosts:
-    lib.concatStringsSep " " (
-      lib.concatMap (host: [
-        "${host}"
-        "${host}-lan"
-        "${host}-frp"
-      ]) hosts
-    );
+  withVariants = variants: host: [ host ] ++ lib.map (v: "${host}-${v}") variants;
+  concatWithVariants =
+    variants: hosts: lib.concatStringsSep " " (lib.concatMap (withVariants variants) hosts);
 
   legacy = config.age.secrets.id-auth-legacy.path;
   preferred = config.age.secrets.id-auth.path;
 
-  mkSettingsForHost = user: identityFile: {
-    inherit user identityFile;
-    identitiesOnly = "yes";
-  };
-
-  mkSettingsForHosts = hosts: user: identityFile: {
-    "${concatKnownHostsWithSuffix hosts}" = mkSettingsForHost user identityFile // {
+  mkSettings = user: identityFile: hosts: variants: {
+    "${concatWithVariants variants hosts}" = {
+      inherit user identityFile;
+      identitiesOnly = "yes";
       forwardAgent = "yes";
     };
   };
+
+  mkSettingsForHosts = mkSettings "yzx9" preferred;
+  mkSettingsForLegacyHosts = mkSettings "yzx9" legacy;
+  mkSettingsForCvcdHosts = mkSettings "yzx" legacy;
 in
 lib.mkMerge [
   {
@@ -89,8 +84,6 @@ lib.mkMerge [
       includes = lib.optional config.my.host.personal config.age.secrets.ssh-config.path;
 
       settings = {
-        "yzx9-pie yzx9-pie-lan" = mkSettingsForHost config.my.user.name legacy;
-
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
         "yzx9-pie-lan".HostName = "10.6.141.239";
@@ -102,13 +95,9 @@ lib.mkMerge [
       // (lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (HostName: {
         inherit HostName;
       }))
-      // (mkSettingsForHosts [
-        "yzx9-ws"
-        "yzx9-rpi5"
-        "yzx9-r6s"
-        "cvcd-router0"
-      ] config.my.user.name preferred)
-      // (mkSettingsForHosts [ "cvcd-gpu0" "cvcd-gpu1" ] "yzx" legacy);
+      // (mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ])
+      // (mkSettingsForLegacyHosts [ "yzx9-pie" ] [ "lan" ] // { forwardAgent = "no"; })
+      // (mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ]);
     };
   })
 
