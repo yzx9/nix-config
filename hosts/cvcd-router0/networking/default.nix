@@ -6,6 +6,7 @@ in
     ./company.nix
     ./mobile.nix
     ./firewall.nix
+    ./discovery.nix
     ./pppoe.nix
     ./ecmp.nix
   ];

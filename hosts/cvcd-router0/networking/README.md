@@ -13,6 +13,32 @@ replies use table 10153 and leave through USB. Traffic to other company subnets
 is forwarded to `10.6.141.1` on the incoming port without NAT; `.1` can reply
 directly to the client. SSH access stays on LAN1 and Tailscale.
 
+## Wi-Fi access and discovery
+
+Any client on `10.6.141.0/24` routing through either gateway can initiate
+connections to `192.168.1.2`–`192.168.1.253`. This includes clients with just
+an explicit route, not only those selecting our default gateway. Station
+firewalls still apply. Other company subnets can only reply. Wi-Fi connections
+to `10.6.0.0/16` still use masquerading so devices using the company gateway
+can reply. Modem management and router SSH restrictions are unchanged.
+
+Avahi reflects IPv4 mDNS between LAN1 and the AP port, filtering service
+records for printing, AirPlay and Google Cast. This is bidirectional, not a
+privacy boundary: queries and host addresses can also cross. SMCRoute routes
+SSDP (`239.255.255.250:1900/udp`) between the same links, keeping the sender's
+address for unicast replies. Do not include `company-usb` (same switch), PPP
+interfaces or Tailscale. Discovery requires LAN1 and multicast delivery between
+the company AP and the wired LAN; neither follows USB failover.
+
+For a company-side TV or printer that needs to reach Wi-Fi directly, route
+`192.168.1.0/24` via `10.6.141.254`, or set that as its default gateway to
+also send Internet traffic through the mobile links. Keep the device's own
+address, mask and DNS settings. Changing gateways alone does not relay discovery.
+
+After deployment, check `systemctl status avahi-daemon ssdp` and `ip maddr`
+on both links. Compare device lists on the company LAN and Wi-Fi, then test a
+print job or playback: discovery alone does not verify the session.
+
 ## Dual PPPoE
 
 Both modems bridge Internet service, with LAN DHCP and RA off. Each physical

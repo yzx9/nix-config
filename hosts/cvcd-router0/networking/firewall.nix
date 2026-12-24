@@ -9,6 +9,7 @@ let
     usbMark
     company
     clients
+    ssdpGroup
     uplinks
     ;
   inherit (uplinks) wan1 wan2;
@@ -27,6 +28,8 @@ in
         # on .253 and restore just our bit before the reply's routing decision.
         chain prerouting {
           type filter hook prerouting priority mangle; policy accept;
+          # Give link-local SSDP searches exactly one routing hop.
+          iifname { "${lan1}", "${wifi}" } ip daddr ${ssdpGroup} udp dport 1900 ip ttl 1 ip ttl set 2
           iifname "${lan2}" ip saddr ${clients} ct direction original ct state new ct mark set ct mark | ${usbMark}
           ct direction reply ct mark & ${usbMark} != 0 meta mark set meta mark | ${usbMark}
         }
@@ -39,7 +42,12 @@ in
           # PPPoE MTU 1492 minus IPv4/TCP headers; never raise a smaller MSS.
           oifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
           iifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
-          # Only replies may be forwarded back to Wi-Fi stations.
+          # SSDP shares its group with WS-Discovery. Route only SSDP.
+          iifname "${lan1}" oifname "${wifi}" ip saddr ${clients} ip daddr ${ssdpGroup} udp dport 1900 accept
+          iifname "${wifi}" oifname "${lan1}" ip saddr ${wifiHosts} ip daddr ${ssdpGroup} udp dport 1900 accept
+          ip daddr 224.0.0.0/4 drop
+          # Only directly attached company clients can initiate station connections.
+          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wifiHosts} accept
           oifname "${wifi}" ip daddr ${wifiHosts} ct state established,related accept
           # The physical Ethernet ports never act as Internet gateways.
           iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} jump management
@@ -73,6 +81,11 @@ in
       iifname "${lan2}" ip saddr ${clients} accept
       iifname "${lan2}" ip saddr ${company} ip daddr ${usbAddress} accept
       iifname ${wans} ct state established,related accept
+    '';
+    firewall.extraInputRules = ''
+      iifname { "${lan1}", "${wifi}" } ip protocol igmp accept
+      iifname "${lan1}" ip saddr ${clients} udp dport 5353 accept
+      iifname "${wifi}" ip saddr ${wifiHosts} udp dport 5353 accept
     '';
     firewall.interfaces =
       lib.genAttrs [ lan1 "tailscale0" ] (_: {

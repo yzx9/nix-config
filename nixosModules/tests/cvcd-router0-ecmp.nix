@@ -23,10 +23,12 @@ in
       systemd.network.wait-online.enable = false;
       environment.systemPackages = [
         pkgs.netcat-openbsd
+        (pkgs.python3.withPackages (ps: [ ps.dnspython ]))
         (pkgs.writeShellScriptBin "wifi-dhcp" ''
           exec ${pkgs.busybox}/bin/busybox udhcpc -f -n -q -i eth0 -s /etc/wifi-lease
         '')
       ];
+      environment.etc."discovery.py".source = ./cvcd-router0-discovery.py;
       environment.etc."wifi-lease".source = pkgs.writeShellScript "wifi-lease" ''
         set -eu
         [ "$1" = bound ] || exit 0
@@ -214,8 +216,21 @@ in
         station = router.succeed("ip -n wifi -o -4 addr show dev eth0").split()[3].split('/')[0]
         router.succeed(wifi + "ping -c 1 -W 2 10.6.141.10", wifi + "ping -c 1 -W 2 10.6.18.165")
         gateway = router.succeed("ip -n wifi route show default").split()[2]
-        router.fail(wifi + f"nc -z -w 2 {gateway} 22",
-                    "ip netns exec client ping -c 1 -W 2 " + station)
+        router.fail(wifi + f"nc -z -w 2 {gateway} 22")
+
+    with subtest("both company gateways allow new connections to stations, not arbitrary modem services"):
+        for origin in ("client", "client2"):
+            prefix = f"ip netns exec {origin} "
+            router.succeed(prefix + f"ping -c 1 -W 2 {station}")
+            router.fail(prefix + "nc -z -w 2 192.168.1.1 8080")
+        # Other company subnets may reply to Wi-Fi but not initiate connections.
+        router.succeed("ip -n company route add 192.168.1.0/24 via 10.6.141.254")
+        router.fail(f"ip netns exec company ping -I 10.6.18.165 -c 1 -W 2 {station}")
+
+    with subtest("Wi-Fi discovers company services via mDNS and SSDP but not WS-Discovery"):
+        router.wait_for_unit("avahi-daemon.service")
+        router.wait_for_unit("ssdp.service")
+        router.succeed("python3 /etc/discovery.py")
 
     with subtest("company traffic goes to .1 via each client's chosen gateway port"):
         wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif company-usb | grep -F 'via 10.6.141.1 dev company-usb'")
