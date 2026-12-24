@@ -28,7 +28,10 @@ inputs.self.lib.mkNixosConfiguration {
     chatgpt.enable = true;
   };
 
-  home.imports = [ ./codex-app-server.nix ];
+  home.imports = [
+    ./codex-app-server.nix
+    ./codex-exec-server.nix
+  ];
 
   host = {
     imports = [
