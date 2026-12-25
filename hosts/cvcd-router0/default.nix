@@ -9,9 +9,9 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     type = "nixos";
     system = "aarch64-linux";
     user = user_yzx9;
-
-    host.personal = false;
   };
+
+  config.features.traits.personal = false;
 
   host.imports = [
     ./networking

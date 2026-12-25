@@ -10,12 +10,6 @@ inputs.self.lib.mkNixosConfiguration {
     system = "x86_64-linux";
     user = user_yzx9;
 
-    host = {
-      trusted = true;
-      daily = true;
-      dev.enable = true;
-    };
-
     proxy.selfHost.enable = true;
 
     nvidia.enable = true;
@@ -26,6 +20,14 @@ inputs.self.lib.mkNixosConfiguration {
     };
 
     chatgpt.enable = true;
+  };
+
+  config.features = {
+    traits = {
+      trusted = true;
+      daily = true;
+      dev.enable = true;
+    };
   };
 
   home.imports = [

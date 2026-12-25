@@ -6,7 +6,7 @@
 }:
 
 let
-  cfg = config.my.host.dev.ai;
+  cfg = config.features.traits.dev.ai;
 in
 {
   imports = [
@@ -17,7 +17,7 @@ in
   ];
 
   # Secrets
-  age.secrets = lib.mkIf (cfg.enable && config.my.host.personal) {
+  age.secrets = lib.mkIf (cfg.enable && config.features.traits.personal) {
     "llm-api-keys".file = ../../secrets/llm-api-keys.age;
   };
 

@@ -107,6 +107,7 @@
       # this is the one place that covers every entry point. Run via
       # `just test` or the CI `evaluate` job.
       evalTests = {
+        features = import ./tests/features.nix nixpkgs;
         personal = import ./tests/personal.nix nixpkgs;
         nixos = nixpkgs.lib.mapAttrs (
           _: c: c.config.system.build.toplevel.drvPath
@@ -132,7 +133,7 @@
       # nix run .#<command>
       packages = eachSystem (import ./packages inputs);
 
-      lib = import ./lib.nix inputs;
+      lib = import ./lib inputs;
 
       # nixpkgs overlay
       overlays = import ./overlays inputs;

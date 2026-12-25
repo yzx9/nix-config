@@ -10,19 +10,19 @@ inputs.self.lib.mkDarwinConfiguration {
     system = "aarch64-darwin";
     user = user_yzx9;
 
-    host = {
-      trusted = true;
-      daily = true;
-      gui = true;
-      dev.enable = true;
-    };
-
     proxy.selfHost = {
       enable = true;
       public = true;
     };
 
     docker.enable = true;
+  };
+
+  config.features.traits = {
+    trusted = true;
+    daily = true;
+    gui = true;
+    dev.enable = true;
   };
 
   host.imports = [

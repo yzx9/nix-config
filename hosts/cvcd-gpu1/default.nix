@@ -10,12 +10,12 @@ inputs.self.lib.mkHomeConfiguration {
     system = "x86_64-linux";
     user = user_yzx;
 
-    host = {
-      personal = false;
-      dev.enable = true;
-    };
-
     proxy.httpPublic = "http://10.6.141.234:12345";
+  };
+
+  config.features.traits = {
+    personal = false;
+    dev.enable = true;
   };
 
   home.imports = [

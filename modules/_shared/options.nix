@@ -48,35 +48,6 @@ in
       };
     };
 
-    host = {
-      personal = mkEnabledOption "personal identities, private host mappings and account data";
-
-      trusted = lib.mkEnableOption "trusted host, allowing secrets to be installed";
-
-      daily = lib.mkEnableOption "for daily use, including coding, will install many applications";
-
-      gui = lib.mkEnableOption "for GUI use, will install GUI-specific applications";
-
-      dev = {
-        enable = lib.mkEnableOption "for development, will install development-specific applications";
-
-        nix.enable = (lib.mkEnableOption "for Nix development, will install Nix-specific applications") // {
-          default = config.my.host.dev.enable;
-        };
-
-        ops.enable = (lib.mkEnableOption "for Ops, will install Ops-specific applications") // {
-          default = config.my.host.dev.enable;
-        };
-
-        # AI coding tools (claude-code, codex, opencode, claude-code-proxy)
-        # stay on personal daily machines only — `daily` is what separates
-        # them from shared dev boxes like cvcd-gpu*.
-        ai.enable = (lib.mkEnableOption "AI coding tools (daily personal machines only)") // {
-          default = config.my.host.daily && config.my.host.dev.enable;
-        };
-      };
-    };
-
     allowUnfreePackages = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
@@ -170,10 +141,5 @@ in
     chatgpt.enable = lib.mkEnableOption "ChatGPT desktop application" // {
       default = config.my.host.daily && config.my.host.gui;
     };
-  };
-
-  config.assertions = lib.optional config.my.host.trusted {
-    assertion = config.my.host.personal;
-    message = "my.host.trusted requires my.host.personal to be true.";
   };
 }
