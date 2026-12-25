@@ -4,24 +4,22 @@ let
   inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkNixosConfiguration {
-  config.my = {
+  config.host = {
     hostname = "yzx9-ws";
-    type = "nixos";
     system = "x86_64-linux";
     user = user_yzx9;
 
-    proxy.selfHost.enable = true;
-
-    nvidia.enable = true;
-  };
-
-  config.host.traits = {
-    trusted = true;
-    daily = true;
-    dev.enable = true;
+    traits = {
+      trusted = true;
+      daily = true;
+      dev.enable = true;
+    };
   };
 
   config.features = {
+    proxy.selfHost.enable = true;
+    nvidia.enable = true;
+
     chatgpt.enable = true;
 
     docker = {

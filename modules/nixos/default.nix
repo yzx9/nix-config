@@ -8,6 +8,5 @@
 
     ../_shared/nix.nix
     ../_shared/nix-system.nix
-    ../_shared/options.nix
   ];
 }

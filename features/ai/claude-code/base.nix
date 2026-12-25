@@ -8,7 +8,7 @@
 let
   enableSearch = false;
 
-  hasProxy = config.my.proxy.httpPublic != null;
+  hasProxy = config.features.proxy.httpPublic != null;
 
   providerSettings = pkgs.writeText "claude-code-settings.json" (
     builtins.toJSON {
@@ -35,7 +35,7 @@ let
     runtimeInputs = lib.optional config.host.traits.personal pkgs.yzx9.with-secrets;
 
     runtimeEnv = lib.optionalAttrs hasProxy {
-      HTTPS_PROXY = config.my.proxy.httpPublic;
+      HTTPS_PROXY = config.features.proxy.httpPublic;
     };
 
     text =
@@ -165,7 +165,7 @@ in
       };
 
       sandbox.network = lib.optionalAttrs hasProxy {
-        httpProxyPort = config.my.proxy.httpPublicPort;
+        httpProxyPort = config.features.proxy.httpPublicPort;
       };
     };
 

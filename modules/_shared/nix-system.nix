@@ -25,7 +25,7 @@
 
       trusted-users = [
         "root"
-        config.my.user.name
+        config.host.user.name
       ];
     };
   };

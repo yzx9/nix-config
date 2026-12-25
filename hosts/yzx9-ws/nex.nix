@@ -6,7 +6,7 @@
 }:
 
 let
-  containerProxy = "http://172.17.0.1:${toString config.my.proxy.selfHost.httpPublicPort}";
+  containerProxy = "http://172.17.0.1:${toString config.features.proxy.selfHost.httpPublicPort}";
 
   # A FILE, not a directory: it is symlinked into a writable config dir
   # below. DOCKER_CONFIG must not point at the store itself — `docker
@@ -76,8 +76,8 @@ in
 
     extraEnvironment = {
       # runner / workflow commands themselves use host-local proxy
-      http_proxy = config.my.proxy.http;
-      https_proxy = config.my.proxy.http;
+      http_proxy = config.features.proxy.http;
+      https_proxy = config.features.proxy.http;
       no_proxy = "127.0.0.1,localhost,::1";
 
       # docker CLI launched by this runner uses a dedicated client config.
@@ -88,7 +88,7 @@ in
 
   # Containers on docker0 and Compose bridges use the host's public xray inbound.
   networking.firewall.extraInputRules = ''
-    ip saddr 172.16.0.0/12 tcp dport ${toString config.my.proxy.selfHost.httpPublicPort} accept
+    ip saddr 172.16.0.0/12 tcp dport ${toString config.features.proxy.selfHost.httpPublicPort} accept
   '';
 
   systemd.services."github-runner-nex-1" = {

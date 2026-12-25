@@ -40,9 +40,9 @@ in
     inherit enable;
     package = if config.host.traits.personal then package else pkg;
 
-    environmentVariables = lib.optionalAttrs (config.my.proxy.httpPublic != null) {
-      HTTPS_PROXY = config.my.proxy.httpPublic;
-      https_proxy = config.my.proxy.httpPublic;
+    environmentVariables = lib.optionalAttrs (config.features.proxy.httpPublic != null) {
+      HTTPS_PROXY = config.features.proxy.httpPublic;
+      https_proxy = config.features.proxy.httpPublic;
     };
 
     settings = {

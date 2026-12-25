@@ -16,7 +16,7 @@ in
     nixos =
       { config, pkgs, ... }:
       let
-        proxy = config.my.proxy.selfHost;
+        proxy = config.features.proxy.selfHost;
         proxies = lib.mkIf proxy.enable {
           "http-proxy" = "127.0.0.1:${toString proxy.httpPort}";
           "no-proxy" = "127.0.0.0/8";
@@ -44,10 +44,10 @@ in
         boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
 
         # Docker group membership is effectively equivalent to being root.
-        users.extraGroups.docker.members = lib.mkIf (!cfg.rootless) [ config.my.user.name ];
+        users.extraGroups.docker.members = lib.mkIf (!cfg.rootless) [ config.host.user.name ];
 
         # Use `docker run --device nvidia.com/gpu=all` instead of `--gpus all`.
-        hardware.nvidia-container-toolkit.enable = config.my.nvidia.enable;
+        hardware.nvidia-container-toolkit.enable = config.features.nvidia.enable or false;
       };
 
     darwin = {

@@ -5,9 +5,8 @@ let
   wifi = mkNetworkingLabWireless "wlan0" "10.6.141.239";
 in
 inputs.self.lib.mkNixosRpiConfiguration {
-  config.my = {
+  config.host = {
     hostname = "yzx9-pie";
-    type = "nixos";
     system = "aarch64-linux";
     user = user_yzx9;
   };

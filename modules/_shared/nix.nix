@@ -54,23 +54,6 @@
       inputs.self.overlays.default
     ];
 
-    config = {
-      # Share the package policy with standalone packages and Home Manager.
-      allowUnfreePackages = config.my.allowUnfreePackages;
-
-      # Allow insecure packages. Wired here because this is the only `_shared`
-      # module imported by home-manager too, so insecure packages are permitted
-      # in every evaluation context.
-      permittedInsecurePackages = config.my.permittedInsecurePackages;
-    };
+    config = config.features.nixpkgs;
   };
-
-  my =
-    let
-      nixpkgs-config = (import ./nixpkgs-config.nix);
-    in
-    {
-      allowUnfreePackages = nixpkgs-config.allowUnfreePackages;
-      permittedInsecurePackages = nixpkgs-config.permittedInsecurePackages;
-    };
 }

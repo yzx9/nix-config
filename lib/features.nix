@@ -19,7 +19,7 @@ let
       specialArgs = { inherit inputs; };
       modules = [
         schema
-        ./traits.nix
+        ./host.nix
       ]
       ++ modules;
     }).config;

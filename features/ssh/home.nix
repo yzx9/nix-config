@@ -57,8 +57,8 @@ lib.mkMerge [
           ServerAliveCountMax = 3;
         };
 
-        "github.com ssh.github.com" = lib.mkIf (config.my.proxy.socks5Port != null) {
-          ProxyCommand = "nc -v -x 127.0.0.1:${toString config.my.proxy.socks5Port} %h %p";
+        "github.com ssh.github.com" = lib.mkIf (config.features.proxy.socks5Port != null) {
+          ProxyCommand = "nc -v -x 127.0.0.1:${toString config.features.proxy.socks5Port} %h %p";
           TCPKeepAlive = "yes";
         };
 

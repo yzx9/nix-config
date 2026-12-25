@@ -58,14 +58,14 @@ in
   # default root:0400 would be unreadable to it.
   age.secrets."llm-api-keys" = {
     file = ../../secrets/llm-api-keys.age;
-    owner = config.my.user.name;
+    owner = config.host.user.name;
   };
 
   systemd.services.glm-keepalive = {
     description = "Claude Code quota keepalive (GLM API ping)";
     serviceConfig = {
       Type = "oneshot";
-      User = config.my.user.name; # Runs as the quota owner, not root — the key file is chowned accordingly.
+      User = config.host.user.name; # Runs as the quota owner, not root — the key file is chowned accordingly.
       ExecStart = lib.getExe (
         pkgs.writeShellApplication {
           name = "glm-keepalive";

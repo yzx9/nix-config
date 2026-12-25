@@ -6,7 +6,7 @@
 }:
 
 let
-  username = config.my.user.name;
+  username = config.host.user.name;
 in
 {
   # Home Manager needs a bit of information about you and the paths it should

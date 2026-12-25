@@ -2,7 +2,7 @@
 
 let
   virtualHost = "freshrss";
-  proxy = "127.0.0.1:${toString config.my.proxy.selfHost.httpPublicPort}";
+  proxy = "127.0.0.1:${toString config.features.proxy.selfHost.httpPublicPort}";
 in
 {
   age.secrets."freshrss-pwd" = {
@@ -17,7 +17,7 @@ in
     enable = true;
     internalHostAllowlist = [ proxy ];
     baseUrl = "127.0.0.1";
-    defaultUser = config.my.user.name;
+    defaultUser = config.host.user.name;
     passwordFile = config.age.secrets."freshrss-pwd".path;
 
     extensions = [

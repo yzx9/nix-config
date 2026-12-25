@@ -4,8 +4,10 @@ let
   inherit (nixpkgs) lib;
   # Both the outer and native entry of demo/ must load, but not its helper.
   files = (import ../lib/feature-files.nix lib).discover ./feature-files;
-  parts = import ../lib/features.nix { inherit nixpkgs; } [
+  evalFeatures = import ../lib/features.nix { inherit nixpkgs; };
+  parts = evalFeatures [
     {
+      host.hostname = "test";
       host.traits = {
         daily = true;
         dev.enable = true;
@@ -49,10 +51,45 @@ let
     parts.system
     { host.traits.trusted = true; }
   ];
+
+  nvidia =
+    settings:
+    evalFeatures [
+      ../features/nixpkgs.nix
+      ../features/nvidia.nix
+      { features = settings; }
+    ];
+  acceptsDarwinNvidia =
+    settings:
+    let
+      target = nvidia settings;
+    in
+    (builtins.tryEval
+      (resolve [
+        target.system
+        target.darwin
+      ]).features
+    ).success;
+
+  # Resolve the native driver module without forcing the Darwin-only error.
+  enabled = nvidia { nvidia.enable = true; };
+  nixos =
+    (lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        enabled.system
+        enabled.nixos
+      ];
+    }).config;
 in
+assert nixos.features.nvidia.enable;
+assert acceptsDarwinNvidia { };
+assert acceptsDarwinNvidia { nvidia.enable = false; };
+assert acceptsDarwinNvidia { nvidia.enable = lib.mkIf false true; };
+assert !(acceptsDarwinNvidia { nvidia.enable = true; });
 assert !(builtins.tryEval override.features).success;
 assert !(builtins.tryEval overrideHost.host).success;
-assert builtins.all (c: c.host.traits == host.traits) [
+assert builtins.all (c: c.host.hostname == "test" && c.host.traits == host.traits) [
   home
   linux
   mac

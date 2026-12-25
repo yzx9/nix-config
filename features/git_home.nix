@@ -1,7 +1,7 @@
 { config, lib, ... }:
 
 let
-  inherit (config.my.user) git;
+  inherit (config.host.user) git;
 
   ssh = "${config.home.homeDirectory}/.ssh/";
 in

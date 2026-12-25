@@ -30,8 +30,8 @@ let
       extraLabels = [ "nix" ];
       extraPackages = [ pkgs.nix ];
       extraEnvironment = {
-        http_proxy = config.my.proxy.httpPublic;
-        https_proxy = config.my.proxy.httpPublic;
+        http_proxy = config.features.proxy.httpPublic;
+        https_proxy = config.features.proxy.httpPublic;
         no_proxy = "localhost,127.0.0.1,::1";
         NIX_CONFIG = "experimental-features = nix-command flakes";
       };

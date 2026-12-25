@@ -23,28 +23,19 @@ let
   mkModules =
     cfg:
     let
-      # Feature definitions belong to the outer evaluation, not the native modules.
-      nativeConfig = removeAttrs cfg.config [
-        "features"
-        "host"
-      ];
       parts = evalFeatures [
         { imports = files.default; }
-        {
-          features = cfg.config.features or { };
-          host = cfg.config.host or { };
-        }
+        cfg.config
       ];
+      inherit (parts) host;
       home = [
-        nativeConfig
         (cfg.home or { })
         parts.home
       ];
     in
     {
-      inherit home;
+      inherit home host;
       system = platform: [
-        nativeConfig
         (cfg.host or { })
         parts.system
         parts.${platform}
@@ -54,7 +45,7 @@ let
             useGlobalPkgs = true;
             useUserPackages = true;
             extraSpecialArgs = specialArgs;
-            users.${cfg.config.my.user.name} = userHome;
+            users.${host.user.name} = userHome;
             sharedModules = home ++ [
               inputs.self.homeManagerModules.default
               agenix.homeManagerModules.default
@@ -73,8 +64,8 @@ let
       modules = mkModules cfg;
     in
     {
-      nixosConfigurations."${cfg.config.my.hostname}" = nixpkgs.lib.nixosSystem {
-        inherit (cfg.config.my) system;
+      nixosConfigurations."${modules.host.hostname}" = nixpkgs.lib.nixosSystem {
+        inherit (modules.host) system;
         inherit specialArgs;
         modules = modules.system "nixos";
       };
@@ -86,7 +77,6 @@ in
   mkNixosNanopiR6sConfiguration =
     cfg:
     let
-      inherit (cfg.config.my) hostname;
       host = mkNixosConfiguration (
         cfg
         // {
@@ -96,11 +86,12 @@ in
           ];
         }
       );
-      inherit (host.nixosConfigurations.${hostname}) config pkgs lib;
     in
     host
     // {
-      images.${hostname} = import ../modules/nixos/nanopi-r6s/image.nix { inherit config pkgs lib; };
+      images = nixpkgs.lib.mapAttrs (
+        _: system: import ../modules/nixos/nanopi-r6s/image.nix { inherit (system) config pkgs lib; }
+      ) host.nixosConfigurations;
     };
 
   mkNixosRpiConfiguration =
@@ -136,20 +127,20 @@ in
       rpiSystem =
         extraModules:
         nixos-raspberrypi.lib.nixosSystem {
-          inherit (cfg.config.my) system;
+          inherit (modules.host) system;
           modules = rpiCommonModules ++ extraModules;
           specialArgs = rpiSpecialArgs;
         };
     in
     {
-      nixosConfigurations."${cfg.config.my.hostname}" = rpiSystem [ ];
+      nixosConfigurations."${modules.host.hostname}" = rpiSystem [ ];
 
       # Pre-provisioned SD-card image, built from the very same host config.
       # The `sd-image` module is added only here so the running system stays
       # untouched; it produces `config.system.build.sdImage` with the
       # `FIRMWARE` / `NIXOS_SD` partition labels already expected by the
       # host's `hardware-configuration.nix`.
-      images."${cfg.config.my.hostname}" =
+      images."${modules.host.hostname}" =
         (rpiSystem [ nixos-raspberrypi.nixosModules.sd-image ]).config.system.build.sdImage;
     };
 
@@ -159,8 +150,8 @@ in
       modules = mkModules cfg;
     in
     {
-      darwinConfigurations."${cfg.config.my.hostname}" = nix-darwin.lib.darwinSystem {
-        inherit (cfg.config.my) system;
+      darwinConfigurations."${modules.host.hostname}" = nix-darwin.lib.darwinSystem {
+        inherit (modules.host) system;
         inherit specialArgs;
         modules = modules.system "darwin";
       };
@@ -172,8 +163,8 @@ in
       modules = mkModules cfg;
     in
     {
-      homeConfigurations."${cfg.config.my.hostname}" = home-manager.lib.homeManagerConfiguration {
-        pkgs = nixpkgs.legacyPackages.${cfg.config.my.system};
+      homeConfigurations."${modules.host.hostname}" = home-manager.lib.homeManagerConfiguration {
+        pkgs = nixpkgs.legacyPackages.${modules.host.system};
         modules = modules.home ++ [
           ../modules/home-manager
           userHome

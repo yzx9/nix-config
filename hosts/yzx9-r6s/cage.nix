@@ -3,7 +3,7 @@
 {
   services.cage = {
     enable = true;
-    user = config.my.user.name;
+    user = config.host.user.name;
     extraArguments = [ "-s" ];
 
     program = pkgs.writeShellScript "firefox-kiosk" ''

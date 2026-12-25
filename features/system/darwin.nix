@@ -10,8 +10,8 @@
 { config, pkgs, ... }:
 
 let
-  inherit (config.my) hostname;
-  username = config.my.user.name;
+  inherit (config.host) hostname;
+  username = config.host.user.name;
 in
 {
   system = {

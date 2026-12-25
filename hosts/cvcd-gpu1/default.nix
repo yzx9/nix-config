@@ -4,18 +4,19 @@ let
   inherit (import ../_shared.nix) user_yzx;
 in
 inputs.self.lib.mkHomeConfiguration {
-  config.my = {
+  config.host = {
     hostname = "cvcd-gpu1";
-    type = "home-manager";
     system = "x86_64-linux";
     user = user_yzx;
 
-    proxy.httpPublic = "http://10.6.141.234:12345";
+    traits = {
+      personal = false;
+      dev.enable = true;
+    };
   };
 
-  config.host.traits = {
-    personal = false;
-    dev.enable = true;
+  config.features = {
+    proxy.httpPublic = "http://10.6.141.234:12345";
   };
 
   home.imports = [

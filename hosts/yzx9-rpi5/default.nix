@@ -4,12 +4,13 @@ let
   inherit (import ../_shared.nix) user_yzx9 mkNetworkingLab;
 in
 inputs.self.lib.mkNixosRpiConfiguration {
-  config.my = {
+  config.host = {
     hostname = "yzx9-rpi5";
-    type = "nixos";
     system = "aarch64-linux";
     user = user_yzx9;
+  };
 
+  config.features = {
     proxy.selfHost = {
       enable = true;
       public = true;

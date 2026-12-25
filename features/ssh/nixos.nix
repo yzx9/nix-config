@@ -1,7 +1,7 @@
 { config, ... }:
 
 let
-  username = config.my.user.name;
+  username = config.host.user.name;
 in
 {
   # Enable the OpenSSH daemon.

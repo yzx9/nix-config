@@ -34,7 +34,7 @@ in
       PasswordManagerEnabled = false;
     };
 
-    profiles.${config.my.user.name} = {
+    profiles.${config.host.user.name} = {
       isDefault = true;
 
       # https://searchfox.org/mozilla-release/source/modules/libpref/init/all.js
@@ -95,7 +95,7 @@ in
         force = true;
 
         # TODO: Permission Allow Lists
-        packages = with inputs.firefox-addons.packages."${config.my.system}"; [
+        packages = with inputs.firefox-addons.packages."${config.host.system}"; [
           gopass-bridge
           privacy-badger
           readeck

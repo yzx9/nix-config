@@ -26,7 +26,7 @@ let
     ]
     ++ lib.optional pkgs.stdenvNoCC.hostPlatform.isLinux pkgs.bubblewrap;
 
-    runtimeEnv.HTTPS_PROXY = config.my.proxy.http;
+    runtimeEnv.HTTPS_PROXY = config.features.proxy.http;
 
     text = ''
       exec with-secrets "${config.age.secrets."llm-api-keys".path}" \

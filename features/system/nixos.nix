@@ -10,7 +10,7 @@
 }:
 
 let
-  username = config.my.user.name;
+  username = config.host.user.name;
 in
 {
   # Bootloader.
@@ -18,7 +18,7 @@ in
   boot.loader.efi.canTouchEfiVariables = lib.mkDefault true;
 
   # Enable networking
-  networking.hostName = config.my.hostname;
+  networking.hostName = config.host.hostname;
   networking.networkmanager.enable = config.host.traits.gui; # For GUI host
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
 

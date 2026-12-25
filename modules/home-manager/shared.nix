@@ -8,7 +8,6 @@
 {
   imports = [
     inputs.self.homeManagerModules.default
-    ../_shared/options.nix
   ];
 
   age.identityPaths = [ "${config.home.homeDirectory}/.config/agenix/identity.txt" ];

@@ -15,7 +15,7 @@
 
     let
       inherit (pkgs.stdenvNoCC.hostPlatform) isDarwin isLinux;
-      inherit (config.my.proxy) http socks5;
+      inherit (config.features.proxy) http socks5;
 
       noProxy = "localhost,127.0.0.1,::1";
       proxyEnv = lib.optionalAttrs (http != null) {
