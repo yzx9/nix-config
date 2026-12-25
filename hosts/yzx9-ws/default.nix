@@ -18,8 +18,6 @@ inputs.self.lib.mkNixosConfiguration {
       enable = true;
       rootless = false;
     };
-
-    chatgpt.enable = true;
   };
 
   config.features = {
@@ -28,6 +26,8 @@ inputs.self.lib.mkNixosConfiguration {
       daily = true;
       dev.enable = true;
     };
+
+    chatgpt.enable = true;
   };
 
   home.imports = [
