@@ -12,11 +12,9 @@
     ../_shared/options.nix
 
     ./atd.nix
-    ./docker.nix
     ./networking.nix
     ./nvidia.nix
     ./ssh.nix
     ./system.nix
-    ./tailscale.nix
   ];
 }

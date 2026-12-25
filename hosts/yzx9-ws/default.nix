@@ -13,11 +13,6 @@ inputs.self.lib.mkNixosConfiguration {
     proxy.selfHost.enable = true;
 
     nvidia.enable = true;
-
-    docker = {
-      enable = true;
-      rootless = false;
-    };
   };
 
   config.features = {
@@ -28,6 +23,11 @@ inputs.self.lib.mkNixosConfiguration {
     };
 
     chatgpt.enable = true;
+
+    docker = {
+      enable = true;
+      rootless = false;
+    };
   };
 
   home.imports = [

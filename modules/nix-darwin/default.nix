@@ -11,12 +11,10 @@
     ../_shared/options.nix
 
     ./aerospace.nix
-    ./docker.nix
     ./homebrew.nix
     ./networking.nix
     ./nix.nix
     ./ssh.nix
     ./system.nix
-    ./tailscale.nix
   ];
 }

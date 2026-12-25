@@ -1,8 +1,5 @@
 { config, lib, ... }:
 
-let
-  mkEnabledOption = name: (lib.mkEnableOption name) // { default = true; };
-in
 {
   options.my = {
     type = lib.mkOption {
@@ -131,11 +128,6 @@ in
         type = lib.types.package;
         default = config.boot.kernelPackages.nvidiaPackages.stable;
       };
-    };
-
-    docker = {
-      enable = lib.mkEnableOption "docker";
-      rootless = mkEnabledOption "rootless";
     };
   };
 }
