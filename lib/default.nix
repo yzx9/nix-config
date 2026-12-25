@@ -10,6 +10,14 @@
 let
   specialArgs = { inherit inputs; };
   evalFeatures = import ./features.nix inputs;
+  files = import ../features nixpkgs.lib;
+
+  # Keep native modules at their original import depth: routing them through
+  # deferredModule would change the merge order of packages and activation scripts.
+  platforms = {
+    nixos = ../modules/nixos;
+    darwin = ../modules/nix-darwin;
+  };
 
   mkModules =
     cfg:
@@ -17,14 +25,15 @@ let
       # Feature definitions belong to the outer evaluation, not the native modules.
       nativeConfig = removeAttrs cfg.config [ "features" ];
       parts = evalFeatures [
-        ../features
+        { imports = files.default; }
         { features = cfg.config.features or { }; }
       ];
       home = [
         nativeConfig
         (cfg.home or { })
         parts.home
-      ];
+      ]
+      ++ files.home;
     in
     {
       inherit home;
@@ -46,6 +55,9 @@ let
             ];
           };
         }
+        { imports = files.system; }
+        platforms.${platform}
+        { imports = files.${platform}; }
       ];
     };
 
@@ -58,7 +70,7 @@ let
       nixosConfigurations."${cfg.config.my.hostname}" = nixpkgs.lib.nixosSystem {
         inherit (cfg.config.my) system;
         inherit specialArgs;
-        modules = modules.system "nixos" ++ [ ../modules/nixos ];
+        modules = modules.system "nixos";
       };
     };
 in
@@ -90,8 +102,6 @@ in
     let
       modules = mkModules cfg;
       rpiCommonModules = modules.system "nixos" ++ [
-        ../modules/nixos
-
         {
           # Rpi use custom bootloader
           boot.loader.raspberry-pi.bootloader = "kernel";
@@ -146,7 +156,7 @@ in
       darwinConfigurations."${cfg.config.my.hostname}" = nix-darwin.lib.darwinSystem {
         inherit (cfg.config.my) system;
         inherit specialArgs;
-        modules = modules.system "darwin" ++ [ ../modules/nix-darwin ];
+        modules = modules.system "darwin";
       };
     };
 

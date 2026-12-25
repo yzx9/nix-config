@@ -3,12 +3,7 @@ modules:
 
 let
   inherit (nixpkgs) lib;
-  scopes = [
-    "home"
-    "system"
-    "nixos"
-    "darwin"
-  ];
+  inherit (import ./feature-files.nix lib) scopes;
 
   # Merge contributions here, but leave config, pkgs and lib to each target.
   schema.options = lib.genAttrs scopes (

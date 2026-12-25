@@ -2,6 +2,8 @@
 nixpkgs:
 let
   inherit (nixpkgs) lib;
+  # Both the outer and native entry of demo/ must load, but not its helper.
+  files = (import ../lib/feature-files.nix lib).discover ./feature-files;
   parts = import ../lib/features.nix { inherit nixpkgs; } [
     {
       features.traits = {
@@ -11,19 +13,9 @@ let
       };
       home.labels = lib.mkBefore [ "first" ];
       system.labels = lib.mkBefore [ "shared" ];
-      nixos.labels = [ "linux" ];
       darwin.labels = [ "mac" ];
     }
-    ({ config, ... }: {
-      options.features.demo.enable = lib.mkEnableOption "demo" // {
-        default = config.features.traits.dev.ai.enable;
-      };
-      config.home =
-        { config, ... }:
-        lib.mkIf config.features.demo.enable {
-          labels = [ "home" ];
-        };
-    })
+    { imports = files.default; }
   ];
   resolve =
     modules:
@@ -35,15 +27,19 @@ let
       ++ modules;
     }).config;
 
-  home = resolve [ parts.home ];
-  linux = resolve [
-    parts.system
-    parts.nixos
-  ];
-  mac = resolve [
-    parts.system
-    parts.darwin
-  ];
+  home = resolve ([ parts.home ] ++ files.home);
+  system =
+    platform:
+    resolve (
+      [
+        parts.system
+        parts.${platform}
+      ]
+      ++ files.system
+      ++ files.${platform}
+    );
+  linux = system "nixos";
+  mac = system "darwin";
   inherit (home) features;
   override = resolve [
     parts.home
