@@ -5,8 +5,5 @@
     inputs.self.nixosModules.default
     inputs.agenix.nixosModules.default
     inputs.home-manager.nixosModules.home-manager
-
-    ../_shared/nix.nix
-    ../_shared/nix-system.nix
   ];
 }

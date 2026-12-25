@@ -16,5 +16,5 @@
   };
 
   # Share the base policy with standalone flake packages.
-  config.features.nixpkgs = import ../modules/_shared/nixpkgs-config.nix;
+  config.features.nixpkgs = import ../lib/nixpkgs-config.nix;
 }

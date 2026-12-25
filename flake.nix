@@ -3,7 +3,7 @@
 
   # the nixConfig here only affects the flake itself, not the system configuration!
   nixConfig = {
-    # NOTE: don't forget to update `module/_shared/nix-core.nix`
+    # NOTE: don't forget to update `features/nix/common.nix` and `features/nix/system.nix`
     extra-substituters = [
       # Query the mirror first
       "https://mirrors.ustc.edu.cn/nix-channels/store"

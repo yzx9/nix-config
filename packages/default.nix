@@ -11,7 +11,7 @@ let
   lib = nixpkgs.lib;
   pkgs = import nixpkgs {
     inherit system;
-    config = import ../modules/_shared/nixpkgs-config.nix;
+    config = import ../lib/nixpkgs-config.nix;
     overlays = [ self.overlays.default ];
   };
 in

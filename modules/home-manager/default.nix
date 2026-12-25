@@ -1,4 +1,9 @@
-{ inputs, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 
 {
   imports = [
@@ -7,14 +12,11 @@
 
     {
       home.packages = [
+        config.nix.package
         pkgs.kitty.terminfo # always install kitty terminfo
       ];
 
       programs.zsh.completionInit = "autoload -U compinit && compinit -u";
     }
-
-    ../_shared/nix.nix
-
-    ./nix.nix
   ];
 }
