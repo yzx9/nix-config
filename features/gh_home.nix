@@ -3,7 +3,7 @@
 
 {
   programs.gh = {
-    enable = config.my.host.daily;
+    enable = config.host.traits.daily;
 
     gitCredentialHelper.enable = true;
 

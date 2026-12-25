@@ -9,7 +9,7 @@ lib.mkMerge [
   {
     programs.git = {
       enable = true;
-      lfs.enable = config.my.host.daily;
+      lfs.enable = config.host.traits.daily;
 
       # includes = [
       #   {
@@ -45,7 +45,7 @@ lib.mkMerge [
     };
   }
 
-  (lib.mkIf config.my.host.personal {
+  (lib.mkIf config.host.traits.personal {
     home.file.".ssh/id_git.pub".source = ../secrets/id-git.pub;
     programs.git = {
       settings.user = { inherit (git) name email; };
@@ -57,7 +57,7 @@ lib.mkMerge [
     };
   })
 
-  (lib.mkIf (config.my.host.personal && config.my.host.trusted) {
+  (lib.mkIf (config.host.traits.personal && config.host.traits.trusted) {
     age.secrets = {
       id-git = {
         file = ../secrets/id-git.age;

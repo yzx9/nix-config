@@ -32,14 +32,14 @@ let
     name = "claude";
     passthru.version = pkgs.claude-code.version;
 
-    runtimeInputs = lib.optional config.my.host.personal pkgs.yzx9.with-secrets;
+    runtimeInputs = lib.optional config.host.traits.personal pkgs.yzx9.with-secrets;
 
     runtimeEnv = lib.optionalAttrs hasProxy {
       HTTPS_PROXY = config.my.proxy.httpPublic;
     };
 
     text =
-      lib.optionalString config.my.host.personal ''
+      lib.optionalString config.host.traits.personal ''
         exec with-secrets "${config.age.secrets."llm-api-keys".path}" \
           --allow TAVILY_API_KEY \
           --allow ZOTERO_API_KEY \
@@ -118,7 +118,7 @@ in
   };
 
   programs.claude-code = {
-    enable = config.my.host.dev.ai.enable;
+    enable = config.host.traits.dev.ai.enable;
     package = claude-code';
 
     # See: https://code.claude.com/docs/en/settings

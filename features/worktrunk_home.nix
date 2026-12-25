@@ -27,7 +27,7 @@ let
 in
 {
   programs.worktrunk = {
-    enable = config.my.host.dev.enable;
+    enable = config.host.traits.dev.enable;
 
     claudeCodeIntegration = {
       enable = true;

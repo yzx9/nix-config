@@ -15,7 +15,7 @@ in
   # https://nix-community.github.io/home-manager/options.xhtml#opt-programs.firefox.enable
   # https://hugosum.com/blog/customizing-firefox-with-nix-and-home-manager#installing-firefox-with-home-manager
   programs.firefox = {
-    enable = config.my.host.gui;
+    enable = config.host.traits.gui;
 
     configPath = ".mozilla/firefox";
 

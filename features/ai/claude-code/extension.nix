@@ -30,7 +30,7 @@ in
 
         # Stop: when Claude is ready for more input
         # Notification: when Claude requests permissions or noop for 60s
-        Notification = lib.optionals config.my.host.gui [
+        Notification = lib.optionals config.host.traits.gui [
           {
             matcher = "*";
             hooks = [ (mkCommandHook (mkNotifyCmd "Claude Code is ready for more action!")) ];

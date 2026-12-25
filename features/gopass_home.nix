@@ -7,7 +7,7 @@
 }:
 
 let
-  enable = config.my.host.daily;
+  enable = config.host.traits.daily;
 in
 lib.mkMerge [
   {

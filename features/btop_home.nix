@@ -15,7 +15,7 @@ let
     hash = "sha256-mEGZwScVPWGu+Vbtddc/sJ+mNdD2kKienGZVUcTSl+c=";
   };
 in
-lib.mkIf config.my.host.dev.ops.enable {
+lib.mkIf config.host.traits.dev.ops.enable {
   home.packages = [ pkgs.btop ];
 
   xdg.configFile = {

@@ -6,7 +6,7 @@
 }:
 
 let
-  enable = config.my.host.daily;
+  enable = config.host.traits.daily;
 
   catppuccin = pkgs.fetchFromGitHub {
     owner = "catppuccin";

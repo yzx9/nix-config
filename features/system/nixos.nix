@@ -19,7 +19,7 @@ in
 
   # Enable networking
   networking.hostName = config.my.hostname;
-  networking.networkmanager.enable = config.my.host.gui; # For GUI host
+  networking.networkmanager.enable = config.host.traits.gui; # For GUI host
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
 
   networking.nftables.enable = true;

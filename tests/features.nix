@@ -6,7 +6,7 @@ let
   files = (import ../lib/feature-files.nix lib).discover ./feature-files;
   parts = import ../lib/features.nix { inherit nixpkgs; } [
     {
-      features.traits = {
+      host.traits = {
         daily = true;
         dev.enable = true;
         dev.ops.enable = false;
@@ -40,18 +40,27 @@ let
     );
   linux = system "nixos";
   mac = system "darwin";
-  inherit (home) features;
+  inherit (home) features host;
   override = resolve [
     parts.home
     { features.demo.enable = false; }
   ];
+  overrideHost = resolve [
+    parts.system
+    { host.traits.trusted = true; }
+  ];
 in
 assert !(builtins.tryEval override.features).success;
+assert !(builtins.tryEval overrideHost.host).success;
+assert builtins.all (c: c.host.traits == host.traits) [
+  home
+  linux
+  mac
+];
+assert !(features ? host || features ? traits || home ? traits);
 assert features == linux.features && features == mac.features;
 assert !(features ? home || features ? system || features ? nixos || features ? darwin);
-assert features.traits.dev.nix.enable && !features.traits.dev.ops.enable;
-assert
-  home.my.host == features.traits && linux.my.host == home.my.host && mac.my.host == home.my.host;
+assert host.traits.dev.nix.enable && !host.traits.dev.ops.enable;
 assert
   home.labels == [
     "first"

@@ -25,13 +25,20 @@ let
     }).config;
 
   # Native modules read the same settings, never the deferred modules themselves.
+  settings = {
+    features = resolved.features or { };
+    inherit (resolved) host;
+  };
   shared = {
-    options.features = lib.mkOption {
-      type = lib.types.raw;
-      readOnly = true;
-      description = "Resolved feature settings for this host";
-    };
-    config.features = resolved.features;
+    options = lib.mapAttrs (
+      name: _:
+      lib.mkOption {
+        type = lib.types.raw;
+        readOnly = true;
+        description = "Resolved ${name} for this host";
+      }
+    ) settings;
+    config = settings;
   };
 in
 {
@@ -43,5 +50,6 @@ in
     shared
     resolved.system
   ];
+  inherit (settings) features host;
   inherit (resolved) nixos darwin;
 }

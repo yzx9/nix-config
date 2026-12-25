@@ -1,25 +1,15 @@
 { config, lib, ... }:
 
 let
-  inherit (config.features) traits;
+  inherit (config.host) traits;
 
-  # Existing system and Home Manager modules read the same resolved traits.
-  legacy = { config, lib, ... }: {
-    options.my.host = lib.mkOption {
-      type = lib.types.raw;
-      readOnly = true;
-      description = "Host traits from the feature configuration";
-    };
-
-    config.my.host = config.features.traits;
-    config.assertions = lib.optional config.features.traits.trusted {
-      assertion = config.features.traits.personal;
-      message = "traits.trusted requires traits.personal to be true.";
-    };
+  checkTrust.assertions = lib.optional traits.trusted {
+    assertion = traits.personal;
+    message = "host.traits.trusted requires host.traits.personal to be true.";
   };
 in
 {
-  options.features.traits = {
+  options.host.traits = {
     personal = lib.mkEnableOption "personal identities, private host mappings and account data" // {
       default = true;
     };
@@ -46,6 +36,6 @@ in
     };
   };
 
-  config.home = legacy;
-  config.system = legacy;
+  config.home = checkTrust;
+  config.system = checkTrust;
 }

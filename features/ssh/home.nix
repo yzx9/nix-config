@@ -24,20 +24,20 @@ lib.mkMerge [
   {
     age.secrets = {
       ssh-config = {
-        enable = config.my.host.personal;
+        enable = config.host.traits.personal;
         file = ../../secrets/ssh-config.age;
         path = "${config.home.homeDirectory}/.ssh/config-agenix";
       };
 
       id-auth = {
-        enable = config.my.host.trusted;
+        enable = config.host.traits.trusted;
         file = ../../secrets/id-auth.age;
         path = "${config.home.homeDirectory}/.ssh/id_auth";
         mode = "400";
       };
 
       id-auth-legacy = {
-        enable = config.my.host.trusted;
+        enable = config.host.traits.trusted;
         file = ../../secrets/id-auth-legacy.age;
         path = "${config.home.homeDirectory}/.ssh/id_auth_legacy";
         mode = "400";
@@ -76,12 +76,12 @@ lib.mkMerge [
     };
   }
 
-  (lib.mkIf config.my.host.personal {
+  (lib.mkIf config.host.traits.personal {
     home.file.".ssh/id_auth.pub".source = ../../secrets/id-auth.pub;
     home.file.".ssh/id_auth_legacy.pub".source = ../../secrets/id-auth-legacy.pub;
 
     programs.ssh = {
-      includes = lib.optional config.my.host.personal config.age.secrets.ssh-config.path;
+      includes = lib.optional config.host.traits.personal config.age.secrets.ssh-config.path;
 
       settings = {
         "yzx9-ws-lan".HostName = "10.6.141.235";
@@ -110,7 +110,7 @@ lib.mkMerge [
         config.age.secrets.id-github.path
       ];
     in
-    lib.mkIf config.my.host.trusted {
+    lib.mkIf config.host.traits.trusted {
       services.ssh-agent.enable = true;
 
       programs.zsh.initContent = ''

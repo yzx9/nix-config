@@ -54,7 +54,7 @@ lib.mkMerge [
   }
 
   # Daily or dev
-  (lib.mkIf (with config.my.host; daily || dev.enable) {
+  (lib.mkIf (with config.host.traits; daily || dev.enable) {
     home.packages = with pkgs; [
       python3
       nodejs
@@ -62,7 +62,7 @@ lib.mkMerge [
   })
 
   # Daily
-  (lib.mkIf config.my.host.daily {
+  (lib.mkIf config.host.traits.daily {
     home.packages = with pkgs; [
       # fantastic
       asciiquarium
@@ -79,7 +79,7 @@ lib.mkMerge [
   })
 
   # Dev
-  (lib.mkIf config.my.host.dev.enable {
+  (lib.mkIf config.host.traits.dev.enable {
     home.packages = with pkgs; [
       binutils
       hyperfine # benchmarking tool
@@ -92,7 +92,7 @@ lib.mkMerge [
   })
 
   # Dev - Nix
-  (lib.mkIf config.my.host.dev.nix.enable {
+  (lib.mkIf config.host.traits.dev.nix.enable {
     home.packages = with pkgs; [
       hydra-check # check hydra status
 
@@ -105,7 +105,7 @@ lib.mkMerge [
   })
 
   # Dev - Ops
-  (lib.mkIf config.my.host.dev.ops.enable {
+  (lib.mkIf config.host.traits.dev.ops.enable {
     home.packages = with pkgs; [
       lsof
 
@@ -122,7 +122,7 @@ lib.mkMerge [
   })
 
   # GUI
-  (lib.mkIf config.my.host.gui {
+  (lib.mkIf config.host.traits.gui {
     # The home.packages option allows you to install Nix packages into your
     # environment.
     home.packages = lib.optionals isDarwin (
@@ -136,7 +136,7 @@ lib.mkMerge [
   })
 
   # GUI and Daily
-  (lib.mkIf (with config.my.host; gui && daily) {
+  (lib.mkIf (with config.host.traits; gui && daily) {
     # The home.packages option allows you to install Nix packages into your
     # environment.
     home.packages =

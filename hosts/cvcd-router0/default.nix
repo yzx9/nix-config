@@ -11,7 +11,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
     user = user_yzx9;
   };
 
-  config.features.traits.personal = false;
+  config.host.traits.personal = false;
 
   host.imports = [
     ./networking

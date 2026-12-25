@@ -5,7 +5,7 @@
   ...
 }:
 
-lib.mkIf config.my.host.personal {
+lib.mkIf config.host.traits.personal {
   age.secrets = {
     "atuin-sync-address".file = ../secrets/atuin-sync-address.age;
 
@@ -36,7 +36,7 @@ lib.mkIf config.my.host.personal {
       };
     in
     {
-      enable = config.my.host.daily;
+      enable = config.host.traits.daily;
       package = atuin;
       flags = [ "--disable-up-arrow" ]; # or --disable-ctrl-r
 

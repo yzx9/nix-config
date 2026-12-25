@@ -16,7 +16,7 @@ let
 in
 {
   services.aerospace = {
-    enable = config.my.host.gui;
+    enable = config.host.traits.gui;
 
     settings = {
       config-version = 2;

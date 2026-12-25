@@ -2,6 +2,6 @@
 
 {
   options.features.demo.enable = lib.mkEnableOption "demo" // {
-    default = config.features.traits.dev.ai.enable;
+    default = config.host.traits.dev.ai.enable;
   };
 }

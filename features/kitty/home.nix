@@ -12,7 +12,7 @@
 let
   inherit (pkgs.stdenvNoCC.hostPlatform) isDarwin;
 
-  enable = config.my.host.gui;
+  enable = config.host.traits.gui;
 in
 {
   programs.kitty = {

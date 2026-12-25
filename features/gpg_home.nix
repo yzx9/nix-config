@@ -8,7 +8,7 @@
 lib.mkMerge [
   {
     programs.gpg = {
-      enable = config.my.host.daily;
+      enable = config.host.traits.daily;
 
       settings = {
         keyid-format = "0xlong";
@@ -24,7 +24,7 @@ lib.mkMerge [
     };
   }
 
-  (lib.mkIf (config.my.host.gui && pkgs.stdenvNoCC.hostPlatform.isDarwin) {
+  (lib.mkIf (config.host.traits.gui && pkgs.stdenvNoCC.hostPlatform.isDarwin) {
     services.gpg-agent.pinentry = {
       package = pkgs.pinentry_mac;
       program = "pinentry-mac";

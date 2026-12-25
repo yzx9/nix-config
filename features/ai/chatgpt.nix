@@ -2,7 +2,7 @@
 
 {
   options.features.chatgpt.enable = lib.mkEnableOption "ChatGPT desktop application" // {
-    default = config.features.traits.daily && config.features.traits.gui;
+    default = config.host.traits.daily && config.host.traits.gui;
   };
 
   config.home =

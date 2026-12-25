@@ -1,5 +1,5 @@
 { config, ... }:
 
 {
-  services.atd.enable = config.my.host.daily;
+  services.atd.enable = config.host.traits.daily;
 }

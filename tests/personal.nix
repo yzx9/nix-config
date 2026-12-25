@@ -5,7 +5,7 @@ let
     personal: trusted:
     let
       parts = import ../lib/features.nix { inherit nixpkgs; } [
-        { features.traits = { inherit personal trusted; }; }
+        { host.traits = { inherit personal trusted; }; }
       ];
       check =
         module:

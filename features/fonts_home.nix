@@ -5,7 +5,7 @@
   ...
 }:
 
-lib.mkIf config.my.host.gui {
+lib.mkIf config.host.traits.gui {
   fonts.fontconfig.enable = true;
 
   home.packages = with pkgs; [

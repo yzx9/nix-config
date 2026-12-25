@@ -13,7 +13,7 @@ inputs.self.lib.mkHomeConfiguration {
     proxy.httpPublic = "http://10.6.141.234:12345";
   };
 
-  config.features.traits = {
+  config.host.traits = {
     personal = false;
     dev.enable = true;
   };

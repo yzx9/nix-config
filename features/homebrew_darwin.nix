@@ -48,7 +48,7 @@ in
     # `brew install --cask`
     casks =
       let
-        inherit (config.my.host) daily gui dev;
+        inherit (config.host.traits) daily gui dev;
       in
       lib.optionals gui [
         "middleclick" # mouse

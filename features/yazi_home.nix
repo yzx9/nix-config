@@ -10,7 +10,7 @@
     enable = true;
     shellWrapperName = "y";
   }
-  // lib.optionalAttrs config.my.host.daily {
+  // lib.optionalAttrs config.host.traits.daily {
     theme.flavor.dark = "mocha";
 
     flavors.mocha = pkgs.yzx9.catppuccin-yazi-flavor.override {

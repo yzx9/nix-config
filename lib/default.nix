@@ -24,10 +24,16 @@ let
     cfg:
     let
       # Feature definitions belong to the outer evaluation, not the native modules.
-      nativeConfig = removeAttrs cfg.config [ "features" ];
+      nativeConfig = removeAttrs cfg.config [
+        "features"
+        "host"
+      ];
       parts = evalFeatures [
         { imports = files.default; }
-        { features = cfg.config.features or { }; }
+        {
+          features = cfg.config.features or { };
+          host = cfg.config.host or { };
+        }
       ];
       home = [
         nativeConfig

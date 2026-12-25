@@ -16,14 +16,14 @@ inputs.self.lib.mkDarwinConfiguration {
     };
   };
 
-  config.features = {
-    traits = {
-      trusted = true;
-      daily = true;
-      gui = true;
-      dev.enable = true;
-    };
+  config.host.traits = {
+    trusted = true;
+    daily = true;
+    gui = true;
+    dev.enable = true;
+  };
 
+  config.features = {
     docker.enable = true;
   };
 

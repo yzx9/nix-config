@@ -8,7 +8,7 @@
       vimAlias = true;
 
       proxy = config.my.proxy.http;
-      lsp.enable = config.my.host.dev.enable; # disable lsp to minimize size by default
+      lsp.enable = config.host.traits.dev.enable; # disable lsp to minimize size by default
     })
   ];
 

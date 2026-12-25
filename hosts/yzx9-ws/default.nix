@@ -15,13 +15,13 @@ inputs.self.lib.mkNixosConfiguration {
     nvidia.enable = true;
   };
 
-  config.features = {
-    traits = {
-      trusted = true;
-      daily = true;
-      dev.enable = true;
-    };
+  config.host.traits = {
+    trusted = true;
+    daily = true;
+    dev.enable = true;
+  };
 
+  config.features = {
     chatgpt.enable = true;
 
     docker = {

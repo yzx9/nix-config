@@ -9,7 +9,7 @@
 let
   inherit (pkgs.stdenvNoCC.hostPlatform) system;
 
-  enable = config.my.host.dev.ai.enable;
+  enable = config.host.traits.dev.ai.enable;
 
   # The GLM key, single-sourced from the age file. NB: agenix `.path` is a
   # runtime-expanded value — keep it double-quoted so the shell expands it.
@@ -38,7 +38,7 @@ in
 {
   programs.claude-code-proxy = {
     inherit enable;
-    package = if config.my.host.personal then package else pkg;
+    package = if config.host.traits.personal then package else pkg;
 
     environmentVariables = lib.optionalAttrs (config.my.proxy.httpPublic != null) {
       HTTPS_PROXY = config.my.proxy.httpPublic;
@@ -58,7 +58,7 @@ in
 
   # The wrapper reads the age-decrypted llm-api-keys file.
   systemd.user.services =
-    lib.mkIf (enable && config.my.host.personal && pkgs.stdenvNoCC.hostPlatform.isLinux)
+    lib.mkIf (enable && config.host.traits.personal && pkgs.stdenvNoCC.hostPlatform.isLinux)
       {
         claude-code-proxy.Unit = {
           After = [ "agenix.service" ];

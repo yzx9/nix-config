@@ -3,7 +3,7 @@
 
 {
   gtk = {
-    enable = config.my.host.gui;
+    enable = config.host.traits.gui;
 
     # Icon Theme
     # Required by inkscape, see: #228730

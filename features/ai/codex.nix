@@ -36,8 +36,8 @@ let
 in
 {
   programs.codex = {
-    enable = config.my.host.dev.ai.enable;
-    package = if config.my.host.personal then codex' else pkgs.codex;
+    enable = config.host.traits.dev.ai.enable;
+    package = if config.host.traits.personal then codex' else pkgs.codex;
     inherit skills;
 
     mutableSettings = true;
