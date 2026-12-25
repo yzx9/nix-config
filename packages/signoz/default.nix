@@ -13,13 +13,13 @@
 
 let
   pname = "signoz";
-  version = "0.149.0";
+  version = "0.157.2";
 
   src = fetchFromGitHub {
     owner = "SigNoz";
     repo = "signoz";
     tag = "v${version}";
-    hash = "sha256-Vznl2FBN1BFsih+T8M/WZiDQAMAS29ycG3N/cCXZkrs=";
+    hash = "sha256-++7h+4JEXNgKFaTEH2i+gFwHlDYYksEaSe6PEo/0MIc=";
   };
 
   signoz-frontend = import ./frontend.nix {
@@ -47,16 +47,6 @@ buildGoModule (finalAttrs: {
 
   tags = [ "timetzdata" ];
 
-  # sonic v1.14.1 does not compile with the Go 1.26 toolchain in pinned
-  # nixpkgs (GoMapIterator was removed); sonic added Go 1.26 support in
-  # v1.15.0. Patch go.mod for the offline vendored build and let the
-  # dependency fixed-output derivation regenerate the vendor tree.
-  postPatch = ''
-    substituteInPlace go.mod \
-      --replace-fail "github.com/bytedance/sonic v1.14.1" "github.com/bytedance/sonic v1.15.5" \
-      --replace-fail "github.com/bytedance/sonic/loader v0.3.0" "github.com/bytedance/sonic/loader v0.5.3"
-  '';
-
   modBuildPhase = ''
     runHook preBuild
 
@@ -77,12 +67,12 @@ buildGoModule (finalAttrs: {
     "-w"
     "-X github.com/SigNoz/signoz/pkg/version.version=v${finalAttrs.version}"
     "-X github.com/SigNoz/signoz/pkg/version.variant=community"
-    "-X github.com/SigNoz/signoz/pkg/version.hash=4cb022d"
-    "-X github.com/SigNoz/signoz/pkg/version.time=2026-11-04T05:12:37Z"
+    "-X github.com/SigNoz/signoz/pkg/version.hash=d488844"
+    "-X github.com/SigNoz/signoz/pkg/version.time=2026-12-23T11:43:27Z"
     "-X github.com/SigNoz/signoz/pkg/version.branch=v${finalAttrs.version}"
   ];
 
-  vendorHash = "sha256-CCafEtv6fjLsjCJRLoP2qqReWSs/KQVS8qBwRVXdTow=";
+  vendorHash = "sha256-0oBDYO2+cy2zsZgy7cjq/KwdoeYzqpjHqWUiOqvPt2s=";
 
   postInstall =
     let
