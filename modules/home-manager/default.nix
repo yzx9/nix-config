@@ -13,7 +13,6 @@
       programs.zsh.completionInit = "autoload -U compinit && compinit -u";
     }
 
-    ../../home
     ../_shared/nix.nix
 
     ./nix.nix

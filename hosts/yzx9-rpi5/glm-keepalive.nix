@@ -7,7 +7,7 @@
 }:
 
 let
-  # Direct-to-GLM constants, independent of the (proxy-based) home/ai stack.
+  # Direct-to-GLM constants, independent of the (proxy-based) features/ai stack.
   baseUrl = "https://open.bigmodel.cn/api/anthropic";
   # The cheap flash model keeps the quota warm at minimum cost. `[1m]` would
   # be a Claude Code alias suffix for 1M context, not part of the API model

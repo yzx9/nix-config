@@ -14,6 +14,7 @@ let
 
   # Keep native modules at their original import depth: routing them through
   # deferredModule would change the merge order of packages and activation scripts.
+  userHome.imports = [ ../modules/home-manager/shared.nix ] ++ files.home;
   platforms = {
     nixos = ../modules/nixos;
     darwin = ../modules/nix-darwin;
@@ -32,8 +33,7 @@ let
         nativeConfig
         (cfg.home or { })
         parts.home
-      ]
-      ++ files.home;
+      ];
     in
     {
       inherit home;
@@ -48,7 +48,7 @@ let
             useGlobalPkgs = true;
             useUserPackages = true;
             extraSpecialArgs = specialArgs;
-            users.${cfg.config.my.user.name} = import ../home;
+            users.${cfg.config.my.user.name} = userHome;
             sharedModules = home ++ [
               inputs.self.homeManagerModules.default
               agenix.homeManagerModules.default
@@ -168,7 +168,10 @@ in
     {
       homeConfigurations."${cfg.config.my.hostname}" = home-manager.lib.homeManagerConfiguration {
         pkgs = nixpkgs.legacyPackages.${cfg.config.my.system};
-        modules = modules.home ++ [ ../modules/home-manager ];
+        modules = modules.home ++ [
+          ../modules/home-manager
+          userHome
+        ];
         extraSpecialArgs = specialArgs;
       };
     };
