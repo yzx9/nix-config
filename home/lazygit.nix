@@ -5,6 +5,7 @@
 
     settings = {
       git.overrideGpg = true;
+      update.method = "never";
     };
   };
 }
