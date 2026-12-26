@@ -4,7 +4,6 @@ let
   inherit (nixpkgs) lib;
 
   overlays = {
-    claude-code-proxy = import ./claude-code-proxy.nix inputs;
     nur = import ./nur.nix inputs;
     packages = import ./packages.nix inputs;
 

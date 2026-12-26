@@ -1,18 +1,21 @@
 {
   config,
+  inputs,
   pkgs,
   lib,
   ...
 }:
 
 let
+  inherit (pkgs.stdenvNoCC.hostPlatform) system;
+
   enable = config.my.host.dev.ai.enable;
 
   # The GLM key, single-sourced from the age file. NB: agenix `.path` is a
   # runtime-expanded value — keep it double-quoted so the shell expands it.
   keyFile = config.age.secrets."llm-api-keys".path;
 
-  pkg = pkgs.claude-code-proxy;
+  pkg = inputs.claude-code-proxy.packages.${system}.default;
 
   # Personal policy wrapper: resolve the GLM key from the age-decrypted file
   # at process start — never in the store, never in unit files. The generic
