@@ -30,9 +30,9 @@
     # Highlight current line
     cursorline = true;
 
-    # Enable linematch diff algorithm
+    # Use histogram diff with line matching for up to 60 lines
     diffopt.__raw = ''
-      vim.list_extend(vim.opt.diffopt:get(), { "algorithm:histogram", "linematch:60" })
+      vim.tbl_extend("force", vim.opt.diffopt:get(), { algorithm = "histogram", linematch = "60" })
     '';
 
     # Expand <Tab> to spaces
