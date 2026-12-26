@@ -29,8 +29,8 @@ let
     ]
   );
 
-  app = "${pkgs.chatgpt}/Applications/ChatGPT.app";
-  workResources = "$HOME/Library/Application Support/nix-chatgpt/${lib.baseNameOf pkgs.chatgpt.outPath}";
+  # Computer Use needs a writable app bundle when staging helper updates.
+  launchApp = "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/ChatGPT.app";
   openEnv = lib.concatStringsSep " " (
     lib.mapAttrsToList (key: value: "--env ${lib.escapeShellArg "${key}=${value}"}") proxyEnv
   );
@@ -42,8 +42,7 @@ let
     text =
       if isDarwin then
         ''
-          open -a "${app}" ${openEnv} \
-            --env CODEX_ELECTRON_BUNDLED_PLUGINS_RESOURCES_PATH="${workResources}" \
+          open -a ${lib.escapeShellArg launchApp} ${openEnv} \
             --args ${electronArgs} "$@"
         ''
       else
@@ -54,26 +53,13 @@ let
   };
 in
 lib.mkIf (config.my.chatgpt.enable) {
-  # Work copies the plugins and rewrites .mcp.json, so it needs a writable
-  # source outside the Nix store (numtide/llm-agents.nix#10105).
-  home.activation.chatgptWorkResources = lib.mkIf isDarwin (
-    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run mkdir -p -m 700 "${workResources}"
-      run ${lib.getExe pkgs.rsync} -rltp --chmod=u+rwX \
-        "${app}/Contents/Resources/plugins" "${workResources}/"
-
-      # Repair the executor copy if an earlier launch copied read-only files.
-      executor="$HOME/Library/Application Support/Codex/executor-plugins/codex-app-tools"
-      if [[ -d "$executor" ]]; then
-        run find "$executor" ! -type l ! -perm -0200 -exec chmod u+w {} +
-      fi
-    ''
-  );
-
   home.packages = [
     # Keep desktop integration without exposing a second bin/ChatGPT or bin/chatgpt.
     (pkgs.linkFarm "chatgpt-applications" (
-      if isDarwin then { "Applications/ChatGPT.app" = app; } else { share = "${pkgs.chatgpt}/share"; }
+      if isDarwin then
+        { "Applications/ChatGPT.app" = "${pkgs.chatgpt}/Applications/ChatGPT.app"; }
+      else
+        { share = "${pkgs.chatgpt}/share"; }
     ))
     chatgptLauncher
   ];
