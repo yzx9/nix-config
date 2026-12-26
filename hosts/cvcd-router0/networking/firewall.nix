@@ -11,12 +11,26 @@ let
     clients
     ssdpGroup
     uplinks
+    accessPorts
     ;
-  inherit (uplinks) wan1 wan2;
-  wifi = wan1.device;
-  wifiHosts = "192.168.1.2-192.168.1.253"; # Exclude the modem and our own gateway.
-  lans = ''{ "${lan1}", "${lan2}" }'';
-  wans = ''{ "${wan1.interface}", "${wan2.interface}" }'';
+  links = builtins.attrValues uplinks;
+  ifnames = names: "{ ${lib.concatMapStringsSep ", " (name: ''"${name}"'') names} }";
+  lans = ifnames [
+    lan1
+    lan2
+  ];
+  wans = ifnames (map (link: link.interface) links);
+  access = ifnames accessPorts;
+  discovery = ifnames ([ lan1 ] ++ accessPorts);
+  subnets = "{ ${lib.concatMapStringsSep ", " (link: link.subnet) links} }";
+
+  # Match each address range only on its own physical port.
+  onLink =
+    field: "{ ${lib.concatMapStringsSep ", " (link: ''"${link.device}" . ${link.${field}}'') links} }";
+  fromAccess = "iifname . ip saddr ${onLink "clientRange"}";
+  toAccess = "oifname . ip daddr ${onLink "clientRange"}";
+  toModem = "oifname . ip daddr ${onLink "modem"}";
+  fromLan = "iifname ${lans} ip saddr ${clients}";
 in
 {
   networking = {
@@ -29,7 +43,7 @@ in
         chain prerouting {
           type filter hook prerouting priority mangle; policy accept;
           # Give link-local SSDP searches exactly one routing hop.
-          iifname { "${lan1}", "${wifi}" } ip daddr ${ssdpGroup} udp dport 1900 ip ttl 1 ip ttl set 2
+          iifname ${discovery} ip daddr ${ssdpGroup} udp dport 1900 ip ttl 1 ip ttl set 2
           iifname "${lan2}" ip saddr ${clients} ct direction original ct state new ct mark set ct mark | ${usbMark}
           ct direction reply ct mark & ${usbMark} != 0 meta mark set meta mark | ${usbMark}
         }
@@ -43,34 +57,31 @@ in
           oifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
           iifname ${wans} tcp flags & syn == syn tcp option maxseg size > 1452 tcp option maxseg size set 1452
           # SSDP shares its group with WS-Discovery. Route only SSDP.
-          iifname "${lan1}" oifname "${wifi}" ip saddr ${clients} ip daddr ${ssdpGroup} udp dport 1900 accept
-          iifname "${wifi}" oifname "${lan1}" ip saddr ${wifiHosts} ip daddr ${ssdpGroup} udp dport 1900 accept
+          iifname "${lan1}" oifname ${access} ip saddr ${clients} ip daddr ${ssdpGroup} udp dport 1900 accept
+          ${fromAccess} oifname "${lan1}" ip daddr ${ssdpGroup} udp dport 1900 accept
           ip daddr 224.0.0.0/4 drop
-          # Only directly attached company clients can initiate station connections.
-          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wifiHosts} accept
-          oifname "${wifi}" ip daddr ${wifiHosts} ct state established,related accept
+          # Only directly attached company clients can initiate connections to access hosts.
+          ${fromLan} ${toAccess} accept
+          ${toAccess} ct state established,related accept
           # The physical Ethernet ports never act as Internet gateways.
-          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} jump management
-          iifname ${lans} oifname "${wan2.device}" ip saddr ${clients} ip daddr ${wan2.modem} jump management
-          iifname "${wifi}" oifname "${wan2.device}" ip saddr ${wifiHosts} ip daddr ${wan2.modem} jump management
-          iifname "${wifi}" oifname ${lans} ip saddr ${wan1.modem} ip daddr ${clients} ct state established,related accept
-          iifname "${wan2.device}" oifname ${lans} ip saddr ${wan2.modem} ip daddr ${clients} ct state established,related accept
-          ip daddr { ${wan1.subnet}, ${wan2.subnet} } drop
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${company} accept
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} ip daddr != ${company} accept
+          ${fromLan} ${toModem} jump management
+          ${fromAccess} ${toModem} jump management
+          iifname . ip saddr ${onLink "modem"} oifname ${lans} ip daddr ${clients} ct state established,related accept
+          ip daddr ${subnets} drop
+          ${fromAccess} oifname ${lans} ip daddr ${company} accept
+          ${fromAccess} oifname ${wans} ip daddr != ${company} accept
           # Company replies can return directly from .1 to the client.
-          iifname ${lans} oifname ${lans} ip saddr ${clients} ip daddr ${company} accept
-          iifname ${lans} oifname ${wans} ip saddr ${clients} ip daddr != ${company} accept
+          ${fromLan} oifname ${lans} ip daddr ${company} accept
+          ${fromLan} oifname ${wans} ip daddr != ${company} accept
           iifname ${wans} oifname ${lans} ip daddr ${clients} ct state established,related accept
         }
         chain postrouting {
           type nat hook postrouting priority srcnat; policy accept;
-          iifname ${lans} oifname ${wans} ip saddr ${clients} masquerade
-          iifname ${lans} oifname "${wifi}" ip saddr ${clients} ip daddr ${wan1.modem} masquerade
-          iifname ${lans} oifname "${wan2.device}" ip saddr ${clients} ip daddr ${wan2.modem} masquerade
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${wans} masquerade
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname ${lans} ip daddr ${company} masquerade
-          iifname "${wifi}" ip saddr ${wifiHosts} oifname "${wan2.device}" ip daddr ${wan2.modem} masquerade
+          ${fromLan} oifname ${wans} masquerade
+          ${fromLan} ${toModem} masquerade
+          ${fromAccess} oifname ${wans} masquerade
+          ${fromAccess} oifname ${lans} ip daddr ${company} masquerade
+          ${fromAccess} ${toModem} masquerade
         }
       '';
     };
@@ -83,19 +94,19 @@ in
       iifname ${wans} ct state established,related accept
     '';
     firewall.extraInputRules = ''
-      iifname { "${lan1}", "${wifi}" } ip protocol igmp accept
+      iifname ${discovery} ip protocol igmp accept
       iifname "${lan1}" ip saddr ${clients} udp dport 5353 accept
-      iifname "${wifi}" ip saddr ${wifiHosts} udp dport 5353 accept
+      ${fromAccess} udp dport 5353 accept
     '';
     firewall.interfaces =
       lib.genAttrs [ lan1 "tailscale0" ] (_: {
         allowedTCPPorts = [ 22 ];
       })
-      // {
-        ${wifi}.allowedUDPPorts =
-          lib.optional config.systemd.network.networks."10-mobile".networkConfig.DHCPServer
+      // lib.concatMapAttrs (name: link: {
+        ${link.device}.allowedUDPPorts =
+          lib.optional config.systemd.network.networks."10-mobile-${name}".networkConfig.DHCPServer
             67;
-      };
+      }) uplinks;
   };
   services.openssh.openFirewall = lib.mkForce false;
 }

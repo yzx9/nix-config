@@ -13,31 +13,38 @@ replies use table 10153 and leave through USB. Traffic to other company subnets
 is forwarded to `10.6.141.1` on the incoming port without NAT; `.1` can reply
 directly to the client. SSH access stays on LAN1 and Tailscale.
 
-## Wi-Fi access and discovery
+## Access networks and discovery
 
-Any client on `10.6.141.0/24` routing through either gateway can initiate
-connections to `192.168.1.2`–`192.168.1.253`. This includes clients with just
-an explicit route, not only those selecting our default gateway. Station
-firewalls still apply. Other company subnets can only reply. Wi-Fi connections
-to `10.6.0.0/16` still use masquerading so devices using the company gateway
-can reply. Modem management and router SSH restrictions are unchanged.
+Each modem port also serves a local access network. Wired devices on a switch
+and wireless devices behind a bridged AP use the same DHCP, NAT and firewall
+rules. The two /24s are separate; the router does not forward connections
+between their clients.
 
-Avahi reflects IPv4 mDNS between LAN1 and the AP port, filtering service
-records for printing, AirPlay and Google Cast. This is bidirectional, not a
-privacy boundary: queries and host addresses can also cross. SMCRoute routes
-SSDP (`239.255.255.250:1900/udp`) between the same links, keeping the sender's
-address for unicast replies. Do not include `company-usb` (same switch), PPP
-interfaces or Tailscale. Discovery requires LAN1 and multicast delivery between
-the company AP and the wired LAN; neither follows USB failover.
+Clients on `10.6.141.0/24` can initiate connections through either company
+gateway to `192.168.1.2`–`192.168.1.253` and `192.168.2.2`–`192.168.2.253`.
+Host firewalls still apply. Other company subnets can only reply. Connections
+from either access network to `10.6.0.0/16` use masquerading so company devices
+can reply without a return route.
 
-For a company-side TV or printer that needs to reach Wi-Fi directly, route
-`192.168.1.0/24` via `10.6.141.254`, or set that as its default gateway to
-also send Internet traffic through the mobile links. Keep the device's own
-address, mask and DNS settings. Changing gateways alone does not relay discovery.
+Avahi reflects IPv4 mDNS across LAN1 and both access ports, filtering service
+records for printing, AirPlay and Google Cast. Queries and host addresses can
+cross between access networks even though client connections cannot. SMCRoute
+routes SSDP (`239.255.255.250:1900/udp`) between LAN1 and each access network,
+keeping the sender's address for unicast replies. Do not include `company-usb`
+(same switch), PPP interfaces or Tailscale. Discovery requires LAN1 and
+multicast delivery on the participating networks; it does not follow USB
+failover.
 
-After deployment, check `systemctl status avahi-daemon ssdp` and `ip maddr`
-on both links. Compare device lists on the company LAN and Wi-Fi, then test a
-print job or playback: discovery alone does not verify the session.
+For a company-side TV or printer that needs to reach devices on either access
+network, route `192.168.1.0/24` and `192.168.2.0/24` via `10.6.141.254`. Set it
+as the default gateway to also send Internet traffic through the mobile links.
+Keep the device's own address, mask and DNS settings. Changing gateways alone
+does not relay discovery.
+
+After deployment, check `systemctl status avahi-daemon ssdp` and `ip maddr` on
+LAN1 and both access ports. Compare device lists on the company LAN and each
+access network, then test a print job or playback: discovery alone does not
+verify the session.
 
 ## Dual PPPoE
 
@@ -47,15 +54,16 @@ can ping and access the web interfaces of both modems, even without PPP.
 
 | Peer | Ethernet | R6S / modem | Source table | Fallback metric |
 | --- | --- | --- | --- | --- |
-| `ppp-wan1` | `enP3p49s0` via AP | `192.168.1.254` / `192.168.1.1` | 10001 | 501 |
-| `ppp-wan2` | `end0` | `192.168.2.2` / `192.168.2.1` | 10002 | 502 |
+| `ppp-wan1` | `enP3p49s0` | `192.168.1.254` / `192.168.1.1` | 10001 | 501 |
+| `ppp-wan2` | `end0` | `192.168.2.254` / `192.168.2.1` | 10002 | 502 |
 
 The ISP can assign the same peer IP to both links. Routes use the device, not
 that IP. Each session gets an independent default after IPCP. With both up,
 `cm-ecmp.timer` adds an equal-weight default at metric 100 and pins local
 sockets by source. Stopping the timer removes the overlay and source rules;
-the remaining defaults prefer WAN1. Carrier loss triggers a redial. A lost
-PPP session behind the AP relies on LCP echoes; this is not an Internet probe.
+the remaining defaults prefer WAN1. Carrier loss triggers a redial. If a switch keeps
+the Ethernet link up when a modem disconnects, PPP relies on LCP echoes to
+detect the loss. This is not an Internet probe.
 
 ## R6S interrupt affinity
 
@@ -119,15 +127,22 @@ Check for both PPP defaults and both metric-100 next hops. If the temporary
 ECMP. Test a LAN client too. To isolate a failed new line, stop only its
 `pppd-wan1.service`; the other PPP default remains independent.
 
-## Wi-Fi
+## Connecting client devices
 
-The R6S serves DHCPv4 on `10-mobile` only. Renew a Wi-Fi lease and check for
-`192.168.1.100`–`192.168.1.200` with gateway `192.168.1.254` and DNS servers
-`223.5.5.5` and `119.29.29.29`. Keep static addresses outside the pool and
-leave DHCP disabled on the AP and modems.
+On either link, connect the modem, its corresponding R6S port and wired
+clients to the same Ethernet switch. A bridged Wi-Fi AP can join that switch
+or provide the switch ports itself. Keep each modem on the port matching its
+management subnet and PPPoE account. Do not bridge the two access networks
+together or to a company port. Disable DHCP on APs and modems. Only connect
+trusted devices: both networks have access to company resources.
 
-The AP bridges stations, the R6S WAN1 port and modem 1. Only use trusted
-stations: this segment has access to company resources. Do not bridge it to
-a company port. Binding DHCP to WAN1 does not isolate broadcasts from the
-bridged modem. The setup relies on upstream filtering; if local isolation
-is required, separate the AP and modem at layer 2.
+The R6S serves DHCPv4 on both ports. After moving a device to the other
+network, renew its lease: expect `.100`–`.200` and gateway `.254` in the new
+subnet, with DNS servers `223.5.5.5` and `119.29.29.29`. Keep static addresses
+outside the pool and update them when moving between subnets. WAN2's router
+address changed from `192.168.2.2` to `192.168.2.254`.
+
+Routed modem access is limited to ping and TCP 80/443. Clients reach their
+local modem directly at layer 2. Binding DHCP to each port does not isolate
+broadcasts from its bridged modem. Both links rely on upstream filtering; if
+local isolation is required, separate the clients and modem at layer 2.

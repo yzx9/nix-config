@@ -1,16 +1,18 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
-  inherit (import ./topology.nix) lan1 uplinks ssdpGroup;
-  wifi = uplinks.wan1.device;
+  inherit (import ./topology.nix) lan1 accessPorts ssdpGroup;
   # LAN1 and company-usb share a switch. Use only one copy of each group.
+  interfaces = [ lan1 ] ++ accessPorts;
   routes = pkgs.writeText "ssdp.conf" ''
-    phyint ${lan1} enable
-    phyint ${wifi} enable
-    mgroup from ${lan1} group ${ssdpGroup}
-    mgroup from ${wifi} group ${ssdpGroup}
-    mroute from ${lan1} group ${ssdpGroup} to ${wifi}
-    mroute from ${wifi} group ${ssdpGroup} to ${lan1}
+    ${lib.concatMapStringsSep "\n" (dev: ''
+      phyint ${dev} enable
+      mgroup from ${dev} group ${ssdpGroup}
+    '') interfaces}
+    mroute from ${lan1} group ${ssdpGroup} to ${lib.concatStringsSep " " accessPorts}
+    ${lib.concatMapStringsSep "\n" (
+      dev: "mroute from ${dev} group ${ssdpGroup} to ${lan1}"
+    ) accessPorts}
   '';
 in
 {
@@ -19,10 +21,7 @@ in
     openFirewall = false;
     settings = {
       server = {
-        allow-interfaces = [
-          lan1
-          wifi
-        ];
+        allow-interfaces = interfaces;
         use-ipv6 = false;
       };
       reflector = {
@@ -43,7 +42,7 @@ in
   # Preserve the searcher's IP/port for unicast SSDP replies. The forward
   # chain limits the group to UDP/1900; -N keeps all other interfaces out.
   systemd.services.ssdp = {
-    description = "Route SSDP between company LAN and Wi-Fi";
+    description = "Route SSDP between the company LAN and both access networks";
     wantedBy = [ "multi-user.target" ];
     after = [
       "network.target"

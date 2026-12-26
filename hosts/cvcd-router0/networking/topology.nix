@@ -1,4 +1,33 @@
 # Shared by networkd, the firewall, pppd and the ECMP reconciler.
+let
+  # Each modem shares its Ethernet segment with clients on a separate /24.
+  mkUplink =
+    name: link:
+    link
+    // {
+      interface = "ppp-${name}";
+      subnet = "${link.prefix}.0/24";
+      modem = "${link.prefix}.1";
+      clientRange = "${link.prefix}.2-${link.prefix}.253";
+      gateway = "${link.prefix}.254";
+    };
+  uplinks = builtins.mapAttrs mkUplink {
+    wan1 = {
+      device = "enP3p49s0";
+      prefix = "192.168.1";
+      table = 10001;
+      metric = 501;
+      priority = 18102;
+    };
+    wan2 = {
+      device = "end0";
+      prefix = "192.168.2";
+      table = 10002;
+      metric = 502;
+      priority = 18103;
+    };
+  };
+in
 {
   lan1 = "enP4p65s0";
   lan2 = "company-usb";
@@ -9,22 +38,6 @@
   company = "10.6.0.0/16";
   ssdpGroup = "239.255.255.250";
 
-  uplinks = builtins.mapAttrs (name: link: link // { interface = "ppp-${name}"; }) {
-    wan1 = {
-      device = "enP3p49s0"; # Shared with the Wi-Fi AP.
-      modem = "192.168.1.1";
-      subnet = "192.168.1.0/24";
-      table = 10001;
-      metric = 501;
-      priority = 18102;
-    };
-    wan2 = {
-      device = "end0";
-      modem = "192.168.2.1";
-      subnet = "192.168.2.0/24";
-      table = 10002;
-      metric = 502;
-      priority = 18103;
-    };
-  };
+  inherit uplinks;
+  accessPorts = map (link: link.device) (builtins.attrValues uplinks);
 }

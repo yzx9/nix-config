@@ -24,12 +24,12 @@ in
       environment.systemPackages = [
         pkgs.netcat-openbsd
         (pkgs.python3.withPackages (ps: [ ps.dnspython ]))
-        (pkgs.writeShellScriptBin "wifi-dhcp" ''
-          exec ${pkgs.busybox}/bin/busybox udhcpc -f -n -q -i eth0 -s /etc/wifi-lease
+        (pkgs.writeShellScriptBin "host-dhcp" ''
+          exec ${pkgs.busybox}/bin/busybox udhcpc -f -n -q -i eth0 -s /etc/host-lease
         '')
       ];
       environment.etc."discovery.py".source = ./cvcd-router0-discovery.py;
-      environment.etc."wifi-lease".source = pkgs.writeShellScript "wifi-lease" ''
+      environment.etc."host-lease".source = pkgs.writeShellScript "host-lease" ''
         set -eu
         [ "$1" = bound ] || exit 0
         test -n "$dns"
@@ -85,25 +85,41 @@ in
             printf '%s\n' "$1" > /run/"$1"/who
             ip netns exec "$1" python -m http.server 8080 --bind 0.0.0.0 --directory /run/"$1" &
           }
-          # The AP bridges the station, the modem and the router's WAN1 port.
-          cpe cpe1 modem 192.168.1.1/24
-          ip netns add ap
-          ip netns add wifi
-          ip link set modem netns ap
-          ip link add ${uplinks.wan1.device} type veth peer name router netns ap
-          ip -n ap link add station type veth peer name eth0 netns wifi
-          ip -n wifi link set lo up
-          ip -n wifi link set eth0 up
-          ip -n ap link add br0 type bridge
-          ip -n ap link set br0 up
-          for port in modem router station; do
-            ip -n ap link set "$port" master br0
-            ip -n ap link set "$port" up
-          done
-          cpe cpe2 ${uplinks.wan2.device} 192.168.2.1/24
+          # Each switch connects a client, a modem and the corresponding router port.
+          access_switch() {
+            local switch="switch$1" host="host$1"
+            cpe "cpe$1" modem "192.168.$1.1/24"
+            ip netns add "$switch"
+            ip netns add "$host"
+            ip link set modem netns "$switch"
+            ip link add "$2" type veth peer name router netns "$switch"
+            ip -n "$switch" link add host type veth peer name eth0 netns "$host"
+            ip -n "$host" link set lo up
+            ip -n "$host" link set eth0 up
+            # Count arrivals even if a reply would be blocked on the way back.
+            ip netns exec "$host" nft -f - <<'EOF'
+          table ip probes {
+            chain incoming {
+              type filter hook prerouting priority raw; policy accept;
+              icmp type echo-request counter
+            }
+          }
+          EOF
+            ip -n "$switch" link add br0 type bridge
+            ip -n "$switch" link set br0 up
+            for port in modem router host; do
+              ip -n "$switch" link set "$port" master br0
+              ip -n "$switch" link set "$port" up
+            done
+          }
+          access_switch 1 ${uplinks.wan1.device}
+          access_switch 2 ${uplinks.wan2.device}
           mkdir -p ${secretDir}
           concentrator() {
-            ip netns exec "cpe$1" python -m http.server 80 --bind "192.168.$1.1" --directory "/run/cpe$1" &
+            # Only TCP reachability is tested on the HTTPS port.
+            for port in 80 443; do
+              ip netns exec "cpe$1" python -m http.server "$port" --bind "192.168.$1.1" --directory "/run/cpe$1" &
+            done
             # Reject accidental plain Ethernet routing through either modem.
             ip netns exec "cpe$1" nft -f - <<'EOF'
           table ip check {
@@ -121,8 +137,6 @@ in
           }
           concentrator 1 192.0.2.2
           concentrator 2 192.0.2.130
-          # Only TCP reachability is tested on the HTTPS port.
-          ip netns exec cpe2 python -m http.server 443 --bind 192.168.2.1 --directory /run/cpe2 &
           # Both R6S ports and both clients share the same company switch.
           ip netns add company
           ip -n company link set lo up
@@ -185,6 +199,9 @@ in
         prefix = "" if origin == "router" else f"ip netns exec {origin} "
         return f"{prefix}curl -4fsS --noproxy '*' --max-time 4 {options} http://198.51.100.{host}:8080/who"
 
+    def modem_url(n):
+        return f"curl -4fsS --noproxy '*' --max-time 3 http://192.168.{n}.1/who"
+
     def only_path(cpe):
         for origin in ("client", "client2", "router"):
             assert router.succeed(fetch(origin, 42)).strip() == cpe
@@ -197,8 +214,9 @@ in
 
     with subtest("two PPPoE sessions share a peer but have independent defaults and source rules"):
         router.succeed("systemctl is-active cm-ecmp.timer")
-        wait("ip -4 -o addr show dev ${uplinks.wan1.device} | grep -w inet")
-        wait("ip -4 -o addr show dev ${uplinks.wan2.device} | grep -w inet")
+        for device in ("${uplinks.wan1.device}", "${uplinks.wan2.device}"):
+            wait(f"ip -4 -o addr show dev {device} | grep -w inet")
+            assert not router.succeed(f"ip -6 -o addr show dev {device} scope link").strip()
         wait(both)
         router.fail(default + " | grep -F 'via 192.168.1.1'")
         for n, table in tables.items():
@@ -210,27 +228,31 @@ in
             src = addr.split()[3].split('/')[0]
             router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table {table}'")
 
-    with subtest("Wi-Fi lease supplies DNS and a working gateway to both company ranges"):
-        wifi = "ip netns exec wifi "
-        router.succeed(wifi + "wifi-dhcp")
-        station = router.succeed("ip -n wifi -o -4 addr show dev eth0").split()[3].split('/')[0]
-        router.succeed(wifi + "ping -c 1 -W 2 10.6.141.10", wifi + "ping -c 1 -W 2 10.6.18.165")
-        gateway = router.succeed("ip -n wifi route show default").split()[2]
-        router.fail(wifi + f"nc -z -w 2 {gateway} 22")
+    host_ips = {}
+    with subtest("hosts on both access networks get DHCP leases and reach company networks without return routes"):
+        for n in tables:
+            prefix = f"ip netns exec host{n} "
+            router.succeed(prefix + "host-dhcp")
+            host_ips[n] = router.succeed(f"ip -n host{n} -o -4 addr show dev eth0").split()[3].split('/')[0]
+            router.succeed(prefix + "ping -c 1 -W 2 10.6.141.10", prefix + "ping -c 1 -W 2 10.6.18.165")
+            gateway = router.succeed(f"ip -n host{n} route show default").split()[2]
+            router.fail(prefix + f"nc -z -w 2 {gateway} 22")
 
-    with subtest("both company gateways allow new connections to stations, not arbitrary modem services"):
-        for origin in ("client", "client2"):
-            prefix = f"ip netns exec {origin} "
-            router.succeed(prefix + f"ping -c 1 -W 2 {station}")
-            router.fail(prefix + "nc -z -w 2 192.168.1.1 8080")
-        # Other company subnets may reply to Wi-Fi but not initiate connections.
-        router.succeed("ip -n company route add 192.168.1.0/24 via 10.6.141.254")
-        router.fail(f"ip netns exec company ping -I 10.6.18.165 -c 1 -W 2 {station}")
+    with subtest("both company gateways reach access hosts, but the two access networks stay isolated"):
+        for n, host_ip in host_ips.items():
+            for origin in ("client", "client2"):
+                router.succeed(f"ip netns exec {origin} ping -c 1 -W 2 {host_ip}")
+            router.fail(f"ip netns exec host{3-n} ping -c 1 -W 2 {host_ip}")
+            # Other company subnets may reply to access hosts but not initiate connections.
+            router.succeed(f"ip -n company route add 192.168.{n}.0/24 via 10.6.141.254")
+            router.fail(f"ip netns exec company ping -I 10.6.18.165 -c 1 -W 2 {host_ip}")
+            # Only the two successful company probes should have reached this host.
+            router.succeed(f"ip netns exec host{n} nft list chain ip probes incoming | grep -w 'counter packets 2'")
 
-    with subtest("Wi-Fi discovers company services via mDNS and SSDP but not WS-Discovery"):
+    with subtest("hosts on both access networks discover company services via mDNS and SSDP but not WS-Discovery"):
         router.wait_for_unit("avahi-daemon.service")
         router.wait_for_unit("ssdp.service")
-        router.succeed("python3 /etc/discovery.py")
+        router.succeed("python3 /etc/discovery.py host1 _ipp._tcp", "python3 /etc/discovery.py host2 _ipps._tcp")
 
     with subtest("company traffic goes to .1 via each client's chosen gateway port"):
         wait("ip -4 route get 10.6.18.165 from 10.6.141.11 iif company-usb | grep -F 'via 10.6.141.1 dev company-usb'")
@@ -238,16 +260,19 @@ in
         for origin in ("client", "client2"):
             router.succeed(f"ip netns exec {origin} ping -c 1 -W 2 10.6.18.165")
 
-    with subtest("LAN reaches both modems, but only management ports and ping on WAN2"):
-        modem = "curl -4fsS --noproxy '*' --max-time 3 http://192.168.2.1/who"
-        for origin in ("client", "client2", "wifi"):
-            prefix = f"ip netns exec {origin} "
-            assert router.succeed(prefix + modem.replace("192.168.2.1", "192.168.1.1")).strip() == "cpe1"
-            assert router.succeed(prefix + modem).strip() == "cpe2"
-            router.succeed(prefix + "ping -c 1 -W 2 192.168.2.1",
-                           prefix + "nc -z -w 2 192.168.2.1 443",
-                           "nc -z -w 2 192.168.2.1 8080")
-            router.fail(prefix + "nc -z -w 2 192.168.2.1 8080")
+    with subtest("hosts reach their local modem directly through the switch"):
+        for n in tables:
+            assert router.succeed(f"ip netns exec host{n} " + modem_url(n)).strip() == f"cpe{n}"
+
+    with subtest("routed modem access from the company LAN and the other access network is limited to web and ping"):
+        for n in tables:
+            addr = f"192.168.{n}.1"
+            router.succeed(f"nc -z -w 2 {addr} 8080")
+            for origin in ("client", "client2", f"host{3-n}"):
+                prefix = f"ip netns exec {origin} "
+                assert router.succeed(prefix + modem_url(n)).strip() == f"cpe{n}"
+                router.succeed(prefix + f"ping -c 1 -W 2 {addr}", prefix + f"nc -z -w 2 {addr} 443")
+                router.fail(prefix + f"nc -z -w 2 {addr} 8080")
 
     with subtest("missing either credential leaves the other WAN and modem access working"):
         for n, other in ((1, "cpe2"), (2, "cpe1")):
@@ -258,8 +283,9 @@ in
             router.fail(f"systemctl is-active pppd-wan{n}.service",
                         f"ip -4 route show table {tables[n]} default 2>/dev/null | grep -q .")
             only_path(other)
-            assert router.succeed(fetch("wifi", 42)).strip() == other
-            assert router.succeed("ip netns exec client2 " + modem).strip() == "cpe2"
+            for origin in ("host1", "host2"):
+                assert router.succeed(fetch(origin, 42)).strip() == other
+            assert router.succeed("ip netns exec client2 " + modem_url(n)).strip() == f"cpe{n}"
             router.succeed(f"mv /run/test-credentials {secret}", f"systemctl start pppd-wan{n}.service")
             wait(both)
 
@@ -292,7 +318,7 @@ in
         router.succeed(default + " | grep -F 'default dev ppp-wan1'")
 
     with subtest("real LAN and router TCP flows traverse both WANs and stay on one path per L3 pair"):
-        for origin in ("client", "client2", "wifi", "router"):
+        for origin in ("client", "client2", "host1", "host2", "router"):
             seen = {}
             for host in range(1, 65):
                 cpe = router.succeed(fetch(origin, host)).strip()
@@ -319,26 +345,28 @@ in
     with subtest("PPP exit with carrier still up falls back to WAN1 and redials"):
         router.succeed("systemctl kill -s SIGTERM pppd-wan2.service")
         wait("! " + managed)
-        assert router.succeed(modem).strip() == "cpe2"
+        assert router.succeed(modem_url(2)).strip() == "cpe2"
         wait(both)
 
     with subtest("WAN2 carrier loss leaves only the WAN1 PPP default; recovery restores ECMP"):
-        router.succeed("ip -n cpe2 link set eth0 down")
+        router.succeed("ip -n switch2 link set router down")
         wait("! " + managed)
         router.succeed(default + " | grep -F 'default dev ppp-wan1'")
         only_path("cpe1")
-        assert router.succeed(fetch("wifi", 42)).strip() == "cpe1"
+        assert router.succeed(fetch("host1", 42)).strip() == "cpe1"
         router.wait_until_succeeds(f"! ip -4 route show table {tables[2]} default 2>/dev/null | grep -q .",
                                    timeout=timedelta(seconds=10))
-        router.succeed("ip -n cpe2 link set eth0 up")
+        router.succeed("ip -n switch2 link set router up")
         wait(both)
+        wait(fetch("host2", 42))
 
     with subtest("WAN1 carrier loss leaves WAN2 for LAN and router traffic, never for company"):
-        router.succeed("ip -n ap link set router down")
+        router.succeed("ip -n switch1 link set router down")
         wait("! " + managed)
         wait("! ip link show dev ppp-wan1")
         router.succeed(default + " | grep -F 'default dev ppp-wan2'")
         only_path("cpe2")
+        assert router.succeed(fetch("host2", 42)).strip() == "cpe2"
         router.succeed("ping -c 1 -W 2 10.6.18.165")
         router.succeed("ip -n company link set lan1 down")
         wait("ip route get 10.6.18.165 | grep -w company-usb")
@@ -349,10 +377,10 @@ in
         router.succeed("ip -n company link set lan1 up")
         wait("ip route get 10.6.18.165 | grep -w enP4p65s0")
         assert router.succeed(fetch("client", 42)).strip() == "cpe2"
-        router.succeed("ip -n company link set usb up", "ip -n ap link set router up")
+        router.succeed("ip -n company link set usb up", "ip -n switch1 link set router up")
         wait(both)
         wait(fetch("client2", 42))
-        wait(fetch("wifi", 42))
+        wait(fetch("host1", 42))
 
     with subtest("stopping the rollout restores the standalone WAN1 default"):
         router.succeed("systemctl stop cm-ecmp.timer")
