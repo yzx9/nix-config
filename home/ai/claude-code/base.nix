@@ -57,8 +57,9 @@ let
     "GPT-6.3"
     "GLM-5.4"
   ];
-  models = [
+  baseModels = [
     {
+      codexFast = true;
       model = "gpt-6.3-astra";
       label = "astra";
       effortLevel = "high"; # low, medium, high, xhigh, max
@@ -67,6 +68,7 @@ let
     }
 
     {
+      codexFast = true;
       model = "gpt-6.2-sol";
       label = "sol";
       effortLevel = "high";
@@ -90,6 +92,20 @@ let
       behavesAs = "haiku";
     }
   ];
+
+  # The proxy selects Codex priority via the model suffix, not Claude's /fast.
+  # Keep the family defaults on the standard tier.
+  models = lib.concatMap (
+    m:
+    [ m ]
+    ++ lib.optional (m.codexFast or false) (
+      m
+      // {
+        model = "${m.model}-fast";
+        label = "${m.label}-fast";
+      }
+    )
+  ) baseModels;
 in
 {
   home.shellAliases = lib.optionalAttrs config.programs.claude-code.enable {
@@ -119,7 +135,7 @@ in
         # https://code.claude.com/docs/zh-CN/auto-mode-classifier-billing
         CLAUDE_CODE_AUTO_MODE_SERVER = 0;
       }
-      // (lib.genAttrs' models (
+      // (lib.genAttrs' baseModels (
         m: lib.nameValuePair "ANTHROPIC_DEFAULT_${lib.toUpper m.behavesAs}_MODEL" m.model
       ));
 
