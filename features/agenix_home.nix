@@ -1,15 +1,6 @@
-{
-  config,
-  inputs,
-  lib,
-  ...
-}:
+{ config, lib, ... }:
 
 {
-  imports = [
-    inputs.self.homeManagerModules.default
-  ];
-
   age.identityPaths = [ "${config.home.homeDirectory}/.config/agenix/identity.txt" ];
 
   # See: ryantm/agenix#352

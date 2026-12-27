@@ -1,6 +1,6 @@
 # Kitty terminal configuration
 #
-# NOTE: If you want to remove kitty, you should also remove `kitty.terminfo` in `modules/home-manager/default.nix`
+# NOTE: If you want to remove kitty, you should also remove `kitty.terminfo` in `lib/home-manager.nix`
 
 {
   config,

@@ -14,10 +14,16 @@ let
 
   # Keep native modules at their original import depth: routing them through
   # deferredModule would change the merge order of packages and activation scripts.
-  userHome.imports = [ ../modules/home-manager/shared.nix ] ++ files.home;
-  platforms = {
-    nixos = ../modules/nixos;
-    darwin = ../modules/nix-darwin;
+  platformModules = {
+    nixos = [
+      inputs.self.nixosModules.default
+      agenix.nixosModules.default
+      home-manager.nixosModules.home-manager
+    ];
+    darwin = [
+      agenix.darwinModules.default
+      home-manager.darwinModules.home-manager
+    ];
   };
 
   mkModules =
@@ -31,6 +37,8 @@ let
       home = [
         (cfg.home or { })
         parts.home
+        inputs.self.homeManagerModules.default
+        agenix.homeManagerModules.default
       ];
     in
     {
@@ -40,31 +48,28 @@ let
         parts.system
         parts.${platform}
         {
+          imports = files.system ++ platformModules.${platform} ++ files.${platform};
           age.identityPaths = [ "/etc/agenix/identity.txt" ];
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
             extraSpecialArgs = specialArgs;
-            users.${host.user.name} = userHome;
-            sharedModules = home ++ [
-              inputs.self.homeManagerModules.default
-              agenix.homeManagerModules.default
-            ];
+            users.${host.user.name}.imports = files.home;
+            sharedModules = home;
           };
         }
-        { imports = files.system; }
-        platforms.${platform}
-        { imports = files.${platform}; }
       ];
     };
 
+  # Use the literal cfg.config.host.hostname for output keys so listing hosts
+  # never forces another host's feature evaluation.
   mkNixosConfiguration =
     cfg:
     let
       modules = mkModules cfg;
     in
     {
-      nixosConfigurations."${modules.host.hostname}" = nixpkgs.lib.nixosSystem {
+      nixosConfigurations."${cfg.config.host.hostname}" = nixpkgs.lib.nixosSystem {
         inherit (modules.host) system;
         inherit specialArgs;
         modules = modules.system "nixos";
@@ -81,7 +86,7 @@ in
         cfg
         // {
           host.imports = [
-            ../modules/nixos/nanopi-r6s
+            ./nanopi-r6s
             (cfg.host or { })
           ];
         }
@@ -90,7 +95,7 @@ in
     host
     // {
       images = nixpkgs.lib.mapAttrs (
-        _: system: import ../modules/nixos/nanopi-r6s/image.nix { inherit (system) config pkgs lib; }
+        _: system: import ./nanopi-r6s/image.nix { inherit (system) config pkgs lib; }
       ) host.nixosConfigurations;
     };
 
@@ -133,14 +138,14 @@ in
         };
     in
     {
-      nixosConfigurations."${modules.host.hostname}" = rpiSystem [ ];
+      nixosConfigurations."${cfg.config.host.hostname}" = rpiSystem [ ];
 
       # Pre-provisioned SD-card image, built from the very same host config.
       # The `sd-image` module is added only here so the running system stays
       # untouched; it produces `config.system.build.sdImage` with the
       # `FIRMWARE` / `NIXOS_SD` partition labels already expected by the
       # host's `hardware-configuration.nix`.
-      images."${modules.host.hostname}" =
+      images."${cfg.config.host.hostname}" =
         (rpiSystem [ nixos-raspberrypi.nixosModules.sd-image ]).config.system.build.sdImage;
     };
 
@@ -150,7 +155,7 @@ in
       modules = mkModules cfg;
     in
     {
-      darwinConfigurations."${modules.host.hostname}" = nix-darwin.lib.darwinSystem {
+      darwinConfigurations."${cfg.config.host.hostname}" = nix-darwin.lib.darwinSystem {
         inherit (modules.host) system;
         inherit specialArgs;
         modules = modules.system "darwin";
@@ -163,11 +168,10 @@ in
       modules = mkModules cfg;
     in
     {
-      homeConfigurations."${modules.host.hostname}" = home-manager.lib.homeManagerConfiguration {
+      homeConfigurations."${cfg.config.host.hostname}" = home-manager.lib.homeManagerConfiguration {
         pkgs = nixpkgs.legacyPackages.${modules.host.system};
         modules = modules.home ++ [
-          ../modules/home-manager
-          userHome
+          { imports = [ ./home-manager.nix ] ++ files.home; }
         ];
         extraSpecialArgs = specialArgs;
       };
