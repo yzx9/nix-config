@@ -6,7 +6,7 @@
 }:
 
 let
-  skills = import ./skills.nix { inherit pkgs; };
+  skills = import ./_skills.nix { inherit pkgs; };
   isDarwin = pkgs.stdenvNoCC.hostPlatform.isDarwin;
   codex-notify = pkgs.replaceVars ./codex-notify.py {
     TERMINAL_NOTIFIER = if isDarwin then "${pkgs.terminal-notifier}/bin/terminal-notifier" else "";

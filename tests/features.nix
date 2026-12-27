@@ -2,7 +2,7 @@
 nixpkgs:
 let
   inherit (nixpkgs) lib;
-  # Both the outer and native entry of demo/ must load, but not its helper.
+  # Recurse even alongside default.nix, skipping private files and subtrees.
   files = (import ../lib/feature-files.nix lib).discover ./feature-files;
   evalFeatures = import ../lib/features.nix { inherit nixpkgs; };
   parts = evalFeatures [
@@ -104,19 +104,23 @@ assert !(features ? host || features ? traits || home ? traits);
 assert features == linux.features && features == mac.features;
 assert !(features ? home || features ? system || features ? nixos || features ? darwin);
 assert host.traits.dev.nix.enable && !host.traits.dev.ops.enable;
+# tools_home/system/ inherits home; child_nixos/ and extra_nixos.nix override it.
 assert
   home.labels == [
     "first"
     "home"
+    "inherited"
   ];
 assert
   linux.labels == [
     "shared"
     "linux"
+    "overridden"
   ];
 assert
   mac.labels == [
     "shared"
     "mac"
+    "nested"
   ];
 true

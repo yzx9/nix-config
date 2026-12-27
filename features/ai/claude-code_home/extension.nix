@@ -111,7 +111,7 @@ in
         ] "off";
     };
 
-    skills = import ../skills.nix { inherit pkgs; };
+    skills = import ../_skills.nix { inherit pkgs; };
 
     lspServers = {
       go = {

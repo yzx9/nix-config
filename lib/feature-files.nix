@@ -7,41 +7,43 @@ let
     "nixos"
     "darwin"
   ];
-  entries = [ "default" ] ++ scopes;
 
-  # A directory can contribute both a feature module and native modules.
-  # Leave all other files and subdirectories to the feature itself.
-  directoryModules =
-    dir:
+  suffixScope = fallback: name: lib.findFirst (s: lib.hasSuffix "_${s}" name) fallback scopes;
+
+  # Bare scope names are special only for files: home.nix, not home/.
+  fileScope =
+    fallback: name:
     let
-      files = builtins.readDir dir;
-      present = scope: files."${scope}.nix" or null == "regular";
+      stem = lib.removeSuffix ".nix" name;
     in
-    lib.genAttrs (builtins.filter present entries) (scope: dir + "/${scope}.nix");
-
-  # foo_home.nix is shorthand for foo/home.nix; foo.nix is an outer module.
-  fileScope = name: lib.findFirst (s: lib.hasSuffix "_${s}.nix" name) "default" scopes;
+    if builtins.elem stem scopes then stem else suffixScope fallback stem;
 in
 {
   inherit scopes;
 
   discover =
-    dir:
+    root:
     let
-      modules = lib.mapAttrsToList (
-        name: type:
-        let
-          path = dir + "/${name}";
-        in
-        if name == "default.nix" || lib.hasPrefix "." name || lib.hasPrefix "_" name then
-          { }
-        else if type == "directory" then
-          directoryModules path
-        else if type == "regular" && lib.hasSuffix ".nix" name then
-          { ${fileScope name} = path; }
-        else
-          { }
-      ) (builtins.readDir dir);
+      walk =
+        scope: dir:
+        lib.concatLists (
+          lib.mapAttrsToList (
+            name: type:
+            let
+              path = dir + "/${name}";
+            in
+            if lib.hasPrefix "." name || lib.hasPrefix "_" name then
+              [ ]
+            else if type == "directory" then
+              walk (suffixScope scope name) path
+            else if
+              type == "regular" && lib.hasSuffix ".nix" name && !(dir == root && name == "default.nix")
+            then
+              [ { ${fileScope scope name} = path; } ]
+            else
+              [ ]
+          ) (builtins.readDir dir)
+        );
     in
-    lib.genAttrs entries (_: [ ]) // lib.zipAttrs modules;
+    lib.genAttrs ([ "default" ] ++ scopes) (_: [ ]) // lib.zipAttrs (walk "default" root);
 }

@@ -8,7 +8,7 @@
 
 # Merge at the same depth as other system settings to preserve cache order.
 lib.mkMerge [
-  (import ./common.nix args)
+  (import ./_common.nix args)
   {
     # Custom NIX_PATH and flake registry
     # https://nixos-and-flakes.thiscute.world/best-practices/nix-path-and-flake-registry

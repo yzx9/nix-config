@@ -142,25 +142,28 @@ override protections for credentials, secrets, or destructive operations."
           config.age.secrets.id-auth-legacy.path
         ];
 
-        allowWrite = [
-          "~/.cache/"
-          "~/.cargo" # rust dependencies and cache
-          "~/.codex" # codex state and cache
-          "~/.gradle" # gradle dependencies and cache
-          "~/.m2/" # maven dependencies
-          "~/.matplotlib/" # python plotting
-          "~/.npm/" # npm packages and cache
-          "~/.local/share/direnv" # direnv config
-          "~/.local/state/pnpm" # pnpm state
-          "~/go/pkg" # go dependencies and cache
-        ]
-        ++ lib.optionals pkgs.stdenvNoCC.hostPlatform.isLinux [
-          "~/.local/share/pnpm" # pnpm store
-        ]
-        ++ lib.optionals pkgs.stdenvNoCC.hostPlatform.isDarwin [
-          "~/Library/Caches"
-          "~/Library/pnpm" # pnpm v11 global store location, otherwise pnpm falls back to <project>/.pnpm-store
-        ];
+        # Keep the base paths before additions from integrations such as gstack.
+        allowWrite = lib.mkBefore (
+          [
+            "~/.cache/"
+            "~/.cargo" # rust dependencies and cache
+            "~/.codex" # codex state and cache
+            "~/.gradle" # gradle dependencies and cache
+            "~/.m2/" # maven dependencies
+            "~/.matplotlib/" # python plotting
+            "~/.npm/" # npm packages and cache
+            "~/.local/share/direnv" # direnv config
+            "~/.local/state/pnpm" # pnpm state
+            "~/go/pkg" # go dependencies and cache
+          ]
+          ++ lib.optionals pkgs.stdenvNoCC.hostPlatform.isLinux [
+            "~/.local/share/pnpm" # pnpm store
+          ]
+          ++ lib.optionals pkgs.stdenvNoCC.hostPlatform.isDarwin [
+            "~/Library/Caches"
+            "~/Library/pnpm" # pnpm v11 global store location, otherwise pnpm falls back to <project>/.pnpm-store
+          ]
+        );
       };
 
       network = {
