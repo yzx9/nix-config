@@ -29,6 +29,11 @@ in
             WithoutRA = "solicit";
             UseDelegatedPrefix = true;
             UseDNS = false;
+          }
+          # With the default DHCPv6 identity both peers received the same PD.
+          // lib.optionalAttrs (name == "wan2") {
+            IAID = 2;
+            DUIDType = "uuid";
           };
           # Only locally bound probes may select WAN2. Do not install its RA
           # default or DNS in the host's ordinary routing/resolver configuration.
