@@ -10,43 +10,62 @@ in
 
   config = {
     # PPP negotiation and IPCP belong to pppd. Never start DHCPv6 on the AP.
-    systemd.network.networks."10-mobile-ppp-wan1" = {
-      linkConfig = {
-        ActivationPolicy = "manual";
-        RequiredForOnline = false;
+    systemd.network.networks =
+      lib.mapAttrs' (
+        name: link:
+        lib.nameValuePair "10-mobile-ppp-${name}" {
+          matchConfig.Name = link.interface;
+          linkConfig = {
+            ActivationPolicy = "manual";
+            RequiredForOnline = false;
+          };
+          networkConfig = {
+            KeepConfiguration = "static";
+            DHCP = "ipv6";
+            LinkLocalAddressing = "ipv6";
+            IPv6AcceptRA = true;
+          };
+          dhcpV6Config = {
+            WithoutRA = "solicit";
+            UseDelegatedPrefix = true;
+            UseDNS = false;
+          };
+          # Only locally bound probes may select WAN2. Do not install its RA
+          # default or DNS in the host's ordinary routing/resolver configuration.
+          ipv6AcceptRAConfig = lib.optionalAttrs (name == "wan2") {
+            RouteTable = link.table;
+            UseDNS = false;
+            UseDomains = false;
+          };
+          routingPolicyRules = lib.optional (name == "wan2") {
+            Family = "ipv6";
+            OutgoingInterface = link.interface;
+            Table = link.table;
+            Priority = link.priority;
+          };
+        }
+      ) uplinks
+      // {
+        "10-company" = lib.mkIf advertise {
+          networkConfig = {
+            DHCPPrefixDelegation = true;
+            IPv6SendRA = true;
+            IPv6AcceptRA = false;
+          };
+          dhcpPrefixDelegationConfig = {
+            UplinkInterface = upstream;
+            SubnetId = 0;
+          };
+          ipv6SendRAConfig = {
+            RouterPreference = "low";
+            EmitDNS = false;
+            EmitDomains = false;
+          };
+        };
       };
-      networkConfig = {
-        KeepConfiguration = "static";
-        DHCP = "ipv6";
-        LinkLocalAddressing = "ipv6";
-        IPv6AcceptRA = true;
-      };
-      dhcpV6Config = {
-        WithoutRA = "solicit";
-        UseDelegatedPrefix = true;
-        UseDNS = false;
-      };
-    };
 
     # Check the PPP lease and default before announcing a router to all of 141.
     systemd.network.config.networkConfig.IPv6Forwarding = advertise;
-    systemd.network.networks."10-company" = lib.mkIf advertise {
-      networkConfig = {
-        DHCPPrefixDelegation = true;
-        IPv6SendRA = true;
-        IPv6AcceptRA = false;
-      };
-      dhcpPrefixDelegationConfig = {
-        UplinkInterface = upstream;
-        SubnetId = 0;
-      };
-      ipv6SendRAConfig = {
-        RouterPreference = "low";
-        EmitDNS = false;
-        EmitDomains = false;
-      };
-    };
-
     networking.nftables.tables.mobile6-forward = lib.mkIf advertise {
       family = "ip6";
       content = ''

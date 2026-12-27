@@ -1,11 +1,11 @@
-"""Single-subscriber DHCPv6 and default-router fixture for the AC1 PPP link."""
+"""Single-subscriber DHCPv6 and default-router fixture for each PPP link."""
 
 import socket
 import sys
 from ipaddress import IPv6Address
 from struct import pack, unpack_from
 
-interface, prefix = sys.argv[1:]
+interface, prefix, wan_address = sys.argv[1:]
 index = socket.if_nametoindex(interface)
 
 
@@ -26,10 +26,10 @@ def reply(packet):
     timers = pack("!II", 900, 1440)
     lifetimes = pack("!II", 1800, 3600)
     if 3 in options:  # IA_NA, distinct from both the PD and the HTTP endpoint
-        address = IPv6Address("2001:db8:1::2").packed
+        address = IPv6Address(wan_address).packed
         response += option(3, options[3][:4] + timers + option(5, address + lifetimes))
-    if 25 in options:  # IA_PD with one /64
-        delegated = lifetimes + bytes([64]) + IPv6Address(prefix).packed
+    if 25 in options:  # IA_PD with one /60
+        delegated = lifetimes + bytes([60]) + IPv6Address(prefix).packed
         response += option(25, options[25][:4] + timers + option(26, delegated))
     return response
 

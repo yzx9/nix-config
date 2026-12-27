@@ -65,30 +65,39 @@ the remaining defaults prefer WAN1. Carrier loss triggers a redial. If a switch 
 the Ethernet link up when a modem disconnects, PPP relies on LCP echoes to
 detect the loss. This is not an Internet probe.
 
-## WAN1 IPv6 commissioning
+## Dual PPPoE IPv6 commissioning
 
-The first deployment only requests IPv6 on `ppp-wan1`. It does not advertise
-anything on the company switch. Use a wired company SSH session and expect a
-WAN1 redial. Check that **both** IPv4 defaults and the ECMP route recover:
+Both peers negotiate IPv6CP and request DHCPv6-PD. By default the router does
+not advertise anything on the company switch. Use a wired company SSH session;
+changing a peer's options causes a redial. Check that **both** IPv4 defaults
+and the ECMP route recover. The IPv6 main default should point to WAN1 only.
+WAN2 learns its RA default in IPv6 table 10002, selected by sockets explicitly
+bound to `ppp-wan2`; this is independent of the IPv4 table with the same ID.
 
 ```sh
 ip -4 route show default
-ip -6 addr show dev ppp-wan1 scope link
 ip -6 route show default
-networkctl --no-pager status ppp-wan1
-ip -6 route show proto dhcp
+ip -6 route show table 10002 default
+ip -6 rule show
+sudo journalctl -b -u systemd-networkd --no-pager -g 'ppp-wan[12].*delegated prefix'
+for dev in ppp-wan1 ppp-wan2; do
+  ip -6 addr show dev "$dev"
+  ip -6 route get 2606:4700:4700::1111 oif "$dev"
+  ping -6 -I "$dev" -c 3 2606:4700:4700::1111
+done
 ```
 
-Check three independent results: a link-local address after IPv6CP, a default
-route over `ppp-wan1` and an actual delegated prefix. The delegated prefix can
-appear as an `unreachable` aggregate until a downstream subnet is assigned.
-If in doubt, capture on `ppp-wan1` (not its Ethernet device) during a renewal:
+Check link-local addresses, default routes, actual delegated prefixes and
+outbound reachability independently. Compare the latest PD for each peer,
+not the prefixes of their WAN addresses. A PD can appear as an `unreachable`
+aggregate while unused, but this route is not required for a valid PD.
+If inconclusive, capture on the PPP interface (not its Ethernet device):
 
 ```sh
-nix-shell -p tcpdump --run 'sudo "$(command -v tcpdump)" -ni ppp-wan1 -s0 -vvv "udp port 546 or udp port 547"'
+nix-shell -p tcpdump --run 'sudo "$(command -v tcpdump)" -ni ppp-wan2 -s0 -vvv "udp port 546 or udp port 547"'
 ```
 
-In a second session, run `sudo networkctl renew ppp-wan1`. Look for an IA_PD
+In a second session, run `sudo networkctl renew ppp-wan2`. Look for an IA_PD
 prefix of length 64 or shorter with a positive valid lifetime in a DHCPv6
 **Reply**. Neither IPv6CP nor a WAN address is proof of delegation. A PPP
 link with only a link-local address can still route a delegated prefix.
@@ -98,7 +107,8 @@ switch, set `host.services.cvcd-router.advertiseIPv6 = true;` alongside
 `config.host` in `hosts/cvcd-router0/default.nix` and rebuild. LAN1 advertises
 one dynamic /64 to the entire link, including clients that do not use either
 R6S IPv4 gateway. Verify a LAN client's address, default via LAN1's link-local
-address and a real IPv6 request. WAN2 is IPv4-only; ECMP is not IPv6 failover.
+address and a real IPv6 request. Only WAN1 supplies the LAN prefix. WAN2 is
+for explicit probes, not automatic IPv6 failover or load balancing.
 
 ## R6S interrupt affinity
 

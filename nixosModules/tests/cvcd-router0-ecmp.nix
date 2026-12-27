@@ -6,6 +6,7 @@ let
   inherit (import (network + "/_topology.nix")) uplinks;
   secretDir = "/run/test-pppoe";
   delegated = "2001:db8:da00::";
+  probePrefix = "2001:db8:db00::";
 in
 {
   name = "cvcd-router0-ecmp";
@@ -56,6 +57,8 @@ in
       };
       environment.etc."ppp/ac-options".text = ''
         require-chap
+        +ipv6
+        ipv6-up-script /etc/ppp/ac-ipv6-up
         lcp-echo-interval 2
         lcp-echo-failure 3
         mtu 1492
@@ -63,8 +66,15 @@ in
       '';
       # IPv6CP, not service startup or IPCP, makes the PPP link-local usable.
       environment.etc."ppp/ac-ipv6-up".source = pkgs.writeShellScript "ac-ipv6-up" ''
-        ${pkgs.iproute2}/bin/ip -6 route replace ${delegated}/64 dev "$1"
-        ${pkgs.python3}/bin/python ${./cvcd-router0-isp.py} "$1" ${delegated} >/run/cpe1/isp.log 2>&1 &
+        case "$1" in
+          ac1) prefix=${delegated} ;;
+          ac2) prefix=${probePrefix} ;;
+          *) exit 1 ;;
+        esac
+        n="''${1#ac}"
+        ${pkgs.iproute2}/bin/ip -6 route replace "$prefix/60" dev "$1"
+        ${pkgs.iproute2}/bin/ip -6 route replace "2001:db8:$n::2/128" dev "$1"
+        ${pkgs.python3}/bin/python ${./cvcd-router0-isp.py} "$1" "$prefix" "2001:db8:$n::2" >"/run/cpe$n/isp.log" 2>&1 &
       '';
       systemd.services.test-links = {
         wantedBy = [ "multi-user.target" ];
@@ -141,17 +151,17 @@ in
             }
           }
           EOF
-            printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n%s\n' "$1" "$1" "$3" > "/run/ac$1"
+            ip -n "cpe$1" -6 addr add 2001:db8:ffff::1/128 dev lo
+            ip netns exec "cpe$1" python -m http.server 8080 --bind 2001:db8:ffff::1 \
+              --directory "/run/cpe$1" 2>"/run/cpe$1/http6.log" &
+            printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n' "$1" "$1" > "/run/ac$1"
             printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "${secretDir}/pppoe-wan$1"
             ip netns exec "cpe$1" ${pkgs.rp-pppoe}/bin/pppoe-server -F -I eth0 \
               -k -g ${pkgs.ppp}/lib/pppd/${pkgs.ppp.version}/pppoe.so \
               -O "/run/ac$1" -L 192.0.2.1 -R "$2" -N 32 &
           }
-          concentrator 1 192.0.2.2 '+ipv6 ipv6-up-script /etc/ppp/ac-ipv6-up'
-          concentrator 2 192.0.2.130 noipv6
-          ip -n cpe1 -6 addr add 2001:db8:ffff::1/128 dev lo
-          ip netns exec cpe1 python -m http.server 8080 --bind 2001:db8:ffff::1 \
-            --directory /run/cpe1 2>/run/cpe1/http6.log &
+          concentrator 1 192.0.2.2
+          concentrator 2 192.0.2.130
           # Both R6S ports and both clients share the same company switch.
           ip netns add company
           ip -n company link set lo up
@@ -249,9 +259,16 @@ in
             src = addr.split()[3].split('/')[0]
             router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table {table}'")
 
-    with subtest("only WAN1 learns an upstream RA and delegates a /64 for passive SLAAC through LAN1"):
+    with subtest("WAN2 acquires its own PD and supports bound probes without changing the IPv6 default"):
+        probe = "curl -g6fsS --noproxy '*' --max-time 3 'http://[2001:db8:ffff::1]:8080/who'"
         wait("ip -6 route show default proto ra | grep -w 'dev ppp-wan1'")
-        assert not router.succeed("ip -6 -o addr show dev ppp-wan2").strip()
+        wait(f"ip -6 route show table {tables[2]} default proto ra | grep -w 'dev ppp-wan2'")
+        wait("journalctl -b -u systemd-networkd --no-pager -o cat | grep -F 'ppp-wan2: DHCP: received delegated prefix ${probePrefix}/60'")
+        router.fail("ip -6 route show default | grep -w ppp-wan2")
+        wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
+        wait(probe + " | grep -Fx cpe1")
+
+    with subtest("LAN1 advertises only the WAN1 prefix for passive SLAAC"):
         addr = "ip -n client -6 -o addr show dev eth0 scope global dynamic -tentative"
         wait(addr + " | grep -w inet6")
         client = IPv6Interface(router.succeed(addr).split()[3])

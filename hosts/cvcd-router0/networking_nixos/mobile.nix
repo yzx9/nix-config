@@ -40,9 +40,5 @@ in
         }
       ];
     };
-    "10-mobile-ppp-${name}" = {
-      matchConfig.Name = link.interface;
-      linkConfig.Unmanaged = name != "wan1"; # Only WAN1 has a DHCPv6-PD client.
-    };
   }) uplinks;
 }
