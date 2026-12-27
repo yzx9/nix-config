@@ -79,10 +79,16 @@ let
       modules = [
         enabled.system
         enabled.nixos
+        {
+          nixpkgs.config = enabled.features.nixpkgs;
+          hardware.nvidia.branch = "beta";
+        }
       ];
     }).config;
 in
 assert nixos.features.nvidia.enable;
+assert
+  nixos.hardware.nvidia.package.drvPath == nixos.boot.kernelPackages.nvidiaPackages.beta.drvPath;
 assert acceptsDarwinNvidia { };
 assert acceptsDarwinNvidia { nvidia.enable = false; };
 assert acceptsDarwinNvidia { nvidia.enable = lib.mkIf false true; };

@@ -4,15 +4,7 @@ let
   cfg = config.features.nvidia;
 in
 {
-  options.features.nvidia = {
-    enable = lib.mkEnableOption "NVIDIA driver";
-
-    package = lib.mkOption {
-      type = lib.types.nullOr lib.types.package;
-      default = null;
-      description = "Driver package, defaulting to the stable driver for the NixOS kernel.";
-    };
-  };
+  options.features.nvidia.enable = lib.mkEnableOption "NVIDIA driver";
 
   config = lib.mkIf cfg.enable {
     features.nixpkgs.allowUnfreePackages = [
@@ -22,7 +14,7 @@ in
     ];
 
     nixos =
-      { config, pkgs, ... }:
+      { pkgs, ... }:
       {
         nixpkgs.config = {
           cudaSupport = true;
@@ -76,10 +68,6 @@ in
           # Enable the Nvidia settings menu,
           # accessible via `nvidia-settings`.
           nvidiaSettings = true;
-
-          # Optionally, you may need to select the appropriate driver version for your specific GPU.
-          package =
-            if cfg.package != null then cfg.package else config.boot.kernelPackages.nvidiaPackages.stable;
         };
 
         # environment.systemPackages = [ pkgs.cudaPackages.cudatoolkit ];
