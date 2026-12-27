@@ -1,5 +1,21 @@
 # cvcd-router0
 
+## Network modules
+
+`_topology.nix` defines the links, subnets and routing table IDs. Shared
+networkd, nftables and SSH settings live in `default.nix`. `company.nix` and
+`mobile.nix` configure the physical ports; `pppoe.nix` owns both PPP sessions
+and installs their IPv4 fallback routes after IPCP.
+
+| Responsibility | IPv4 | IPv6 |
+| --- | --- | --- |
+| Forwarding, hashing and policy routing | `ipv4/routing.nix` | `ipv6/routing.nix` |
+| Packet filtering | `ipv4/firewall.nix` | `ipv6/firewall.nix` |
+| Dynamic routes | `ipv4/ecmp.nix` + `ipv4/ecmp.py` | `ipv6/npt.nix` + `ipv6/npt.py` |
+
+IPv4 masquerading lives in the firewall. The IPv6 service manages prefix
+translation and LAN advertisements together with the ECMP route.
+
 ## Company gateways
 
 Clients on `10.6.141.0/24` can select either `10.6.141.254` (LAN1) or
@@ -70,7 +86,9 @@ detect the loss. This is not an Internet probe.
 **Deploying this host advertises a default router on the entire company LAN**
 when at least one usable delegation exists. Obtain authorization before switching;
 low preference does not exclude clients using another IPv4 gateway. To keep only
-router-side IPv6, remove `npt6.nix` from module discovery before deployment.
+router-side IPv6, rename `ipv6/npt.nix` to `ipv6/_npt.nix` before deployment.
+Discovery skips private modules; the IPv6 firewall continues to deny forwarding
+with no active uplinks in its set.
 
 Both peers negotiate IPv6CP and request DHCPv6-PD. Use a wired company SSH
 session; changing a peer's options causes a redial. Check that **both** IPv4

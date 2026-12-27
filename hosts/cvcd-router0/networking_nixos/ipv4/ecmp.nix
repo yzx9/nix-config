@@ -1,31 +1,12 @@
 { pkgs, ... }:
 
 let
-  inherit (import ./_topology.nix) uplinks;
+  inherit (import ../_topology.nix) uplinks;
   links = pkgs.writeText "cm-uplinks.json" (builtins.toJSON uplinks);
   reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py} ${links}";
 in
 {
-  # Hash the L3 address pair, not the TCP/UDP ports.
-  boot.kernel.sysctl."net.ipv4.fib_multipath_hash_policy" = 0;
-
   # The oneshot owns only its tagged route/rules, not the PPP fallback routes.
-  systemd.network.config.networkConfig = {
-    ManageForeignRoutes = false;
-    ManageForeignRoutingPolicyRules = false;
-  };
-  systemd.network.networks."10-cm-guard".routingPolicyRules = [
-    # For local sockets, prefer specific routes including company before using
-    # the selected source's WAN table. Tailscale's rules retain precedence.
-    {
-      Family = "ipv4";
-      IncomingInterface = "lo";
-      Table = 254;
-      SuppressPrefixLength = 0;
-      Priority = 18100;
-    }
-  ];
-
   # Stopping the timer also undoes its routing changes, including on rollback.
   systemd.services.cm-ecmp-lifetime = {
     description = "Own the lifetime of the managed mobile default route";

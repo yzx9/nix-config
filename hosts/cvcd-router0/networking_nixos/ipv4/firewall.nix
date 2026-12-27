@@ -1,7 +1,7 @@
 { config, lib, ... }:
 
 let
-  inherit (import ./_topology.nix)
+  inherit (import ../_topology.nix)
     lan1
     lan2
     lanAddress
@@ -34,7 +34,6 @@ let
 in
 {
   networking = {
-    nftables.enable = true;
     nftables.tables.company-forward = {
       family = "ip";
       content = ''
@@ -98,15 +97,10 @@ in
       iifname "${lan1}" ip saddr ${clients} udp dport 5353 accept
       ${fromAccess} udp dport 5353 accept
     '';
-    firewall.interfaces =
-      lib.genAttrs [ lan1 "tailscale0" ] (_: {
-        allowedTCPPorts = [ 22 ];
-      })
-      // lib.concatMapAttrs (name: link: {
-        ${link.device}.allowedUDPPorts =
-          lib.optional config.systemd.network.networks."10-mobile-${name}".networkConfig.DHCPServer
-            67;
-      }) uplinks;
+    firewall.interfaces = lib.concatMapAttrs (name: link: {
+      ${link.device}.allowedUDPPorts =
+        lib.optional config.systemd.network.networks."10-mobile-${name}".networkConfig.DHCPServer
+          67;
+    }) uplinks;
   };
-  services.openssh.openFirewall = lib.mkForce false;
 }

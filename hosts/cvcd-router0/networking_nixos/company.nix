@@ -7,11 +7,11 @@ let
     lanAddress
     usbAddress
     usbMark
+    usbTable
     company
     clients
     ;
   gateway = "10.6.141.1";
-  usbTable = 10153;
 in
 {
   # Both company NICs share one broadcast domain: answer ARP only for the

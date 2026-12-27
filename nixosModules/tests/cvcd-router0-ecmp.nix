@@ -3,7 +3,7 @@
 let
   router = ../../hosts/cvcd-router0;
   network = router + "/networking_nixos";
-  inherit (import (network + "/_topology.nix")) uplinks;
+  inherit (import (network + "/_topology.nix")) uplinks ipv6EcmpTable;
   secretDir = "/run/test-pppoe";
   delegated = "2001:db8:da00::";
   probePrefix = "2001:db8:db00::";
@@ -18,7 +18,7 @@ in
       files = (import ../../lib/feature-files.nix lib).discover router;
       # Exercise only the network stack, without the board's IRQ tuning.
       networkModules = builtins.filter (
-        path: builtins.dirOf path == network && path != network + "/irq-affinity.nix"
+        path: lib.path.hasPrefix network path && path != network + "/irq-affinity.nix"
       ) files.nixos;
     in
     {
@@ -273,7 +273,7 @@ in
         wait(probe + " | grep -Fx cpe1")
 
     with subtest("LAN1 advertises only the stable ULA for passive SLAAC"):
-        v6_default = "ip -6 -o route show table 10060 default proto 196"
+        v6_default = "ip -6 -o route show table ${toString ipv6EcmpTable} default proto 196"
         dual6 = v6_default + " | grep -w ppp-wan1 | grep -w ppp-wan2"
         wait(dual6)
         addr = "ip -n client -6 -o addr show dev eth0 scope global dynamic -tentative"

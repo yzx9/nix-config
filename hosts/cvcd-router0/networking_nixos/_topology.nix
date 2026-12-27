@@ -34,6 +34,8 @@ in
   lanAddress = "10.6.141.254";
   usbAddress = "10.6.141.253";
   usbMark = "256"; # One bit outside Tailscale's 0xff0000 mask.
+  usbTable = 10153;
+  ipv6EcmpTable = 10060;
   clients = "10.6.141.0/24";
   company = "10.6.0.0/16";
   ssdpGroup = "239.255.255.250";
