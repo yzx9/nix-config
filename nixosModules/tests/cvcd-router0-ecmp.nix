@@ -7,6 +7,7 @@ let
   secretDir = "/run/test-pppoe";
   delegated = "2001:db8:da00::";
   probePrefix = "2001:db8:db00::";
+  renewedPrefix = "2001:db8:dc00::";
 in
 {
   name = "cvcd-router0-ecmp";
@@ -28,7 +29,6 @@ in
       virtualisation.vlans = [ ];
       virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
       services.openssh.enable = true;
-      services.cvcd-router.advertiseIPv6 = true;
       systemd.network.wait-online.enable = false;
       environment.systemPackages = [
         pkgs.netcat-openbsd
@@ -68,7 +68,10 @@ in
       environment.etc."ppp/ac-ipv6-up".source = pkgs.writeShellScript "ac-ipv6-up" ''
         case "$1" in
           ac1) prefix=${delegated} ;;
-          ac2) prefix=${probePrefix} ;;
+          ac2)
+            prefix=${probePrefix}
+            if test -e /run/renumber-wan2; then prefix=${renewedPrefix}; fi
+            ;;
           *) exit 1 ;;
         esac
         n="''${1#ac}"
@@ -152,7 +155,8 @@ in
           }
           EOF
             ip -n "cpe$1" -6 addr add 2001:db8:ffff::1/128 dev lo
-            ip netns exec "cpe$1" python -m http.server 8080 --bind 2001:db8:ffff::1 \
+            ip -n "cpe$1" -6 route add local 2001:db8:ffff::/64 dev lo
+            ip netns exec "cpe$1" python -m http.server 8082 --bind :: \
               --directory "/run/cpe$1" 2>"/run/cpe$1/http6.log" &
             printf 'file /etc/ppp/ac-options\nname ac%s\nifname ac%s\n' "$1" "$1" > "/run/ac$1"
             printf 'user subscriber%s\npassword test-password%s\n' "$1" "$1" > "${secretDir}/pppoe-wan$1"
@@ -260,7 +264,7 @@ in
             router.succeed(f"ip -4 route get 198.51.100.42 from {src} | grep -F 'dev {dev}' | grep -w 'table {table}'")
 
     with subtest("WAN2 acquires its own PD and supports bound probes without changing the IPv6 default"):
-        probe = "curl -g6fsS --noproxy '*' --max-time 3 'http://[2001:db8:ffff::1]:8080/who'"
+        probe = "curl -g6fsS --noproxy '*' --max-time 3 'http://[2001:db8:ffff::1]:8082/who'"
         wait("ip -6 route show default proto ra | grep -w 'dev ppp-wan1'")
         wait(f"ip -6 route show table {tables[2]} default proto ra | grep -w 'dev ppp-wan2'")
         wait("journalctl -b -u systemd-networkd --no-pager -o cat | grep -F 'ppp-wan2: DHCP: received delegated prefix ${probePrefix}/60'")
@@ -268,11 +272,16 @@ in
         wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
         wait(probe + " | grep -Fx cpe1")
 
-    with subtest("LAN1 advertises only the WAN1 prefix for passive SLAAC"):
+    with subtest("LAN1 advertises only the stable ULA for passive SLAAC"):
+        v6_default = "ip -6 -o route show table 10060 default proto 196"
+        dual6 = v6_default + " | grep -w ppp-wan1 | grep -w ppp-wan2"
+        wait(dual6)
         addr = "ip -n client -6 -o addr show dev eth0 scope global dynamic -tentative"
         wait(addr + " | grep -w inet6")
         client = IPv6Interface(router.succeed(addr).split()[3])
-        assert client.network == IPv6Network("${delegated}/64"), client
+        assert client.network.subnet_of(IPv6Network("fd00::/8")), client
+        assert client.network.prefixlen == 64
+        assert len(router.succeed(addr).splitlines()) == 1
         lan = router.succeed("ip -6 -o addr show dev enP4p65s0 scope link -tentative").split()[3].split('/')[0]
         wait(f"ip -n client -6 route show default proto ra | grep -Fw 'via {lan} dev eth0'")
         router.succeed("ip netns exec company nft list chain bridge paths check | grep -w 'counter packets 0'")
@@ -280,12 +289,40 @@ in
             assert not router.succeed(f"ip -n {ns} -6 -o addr show scope global").strip()
             assert not router.succeed(f"ip -n {ns} -6 route show default").strip()
 
-    with subtest("AC1 sees the SLAAC source unchanged but cannot initiate a connection back"):
-        wait(f"ip netns exec client curl -g6fsS --noproxy '*' --max-time 3 --interface {client.ip} "
-             "'http://[2001:db8:ffff::1]:8080/who' | grep -Fx cpe1")
-        router.succeed(f"grep -F '{client.ip} - - [' /run/cpe1/http6.log",
-                       f"nc -6 -z -w 2 {client.ip} 8081")
-        router.fail(f"ip netns exec cpe1 nc -6 -z -w 2 -s 2001:db8:ffff::1 {client.ip} 8081")
+    def fetch6(host):
+        return (f"ip netns exec client curl -g6fsS --noproxy '*' --max-time 3 --interface {client.ip} "
+                f"'http://[2001:db8:ffff::{host}]:8082/who'")
+
+    with subtest("Both ACs see their own translated source, not the ULA, and cannot initiate TCP"):
+        seen = {}
+        for host in range(2, 50):
+            cpe = router.succeed(fetch6(host)).strip()
+            assert cpe in {"cpe1", "cpe2"}, cpe
+            if cpe not in seen:
+                seen[cpe] = host
+                assert router.succeed(fetch6(host)).strip() == cpe
+            if len(seen) == 2:
+                break
+        assert len(seen) == 2, seen
+        router.succeed(f"ip netns exec client2 nc -6 -z -w 2 {client.ip} 8081")
+        public_addresses = {}
+        for cpe, pd in (("cpe1", "${delegated}"), ("cpe2", "${probePrefix}")):
+            public = router.succeed(f"grep 'GET /who' /run/{cpe}/http6.log | tail -1").split()[0]
+            assert IPv6Interface(public).ip in IPv6Network(pd + "/64"), public
+            public_addresses[cpe] = public
+            router.fail(f"ip netns exec {cpe} nc -6 -z -w 2 -s 2001:db8:ffff::1 {public} 8081")
+
+    with subtest("An explicitly admitted inbound flow returns on its original WAN, not the ECMP choice"):
+        router.succeed(f"nft add rule ip6 npt6 forward ip6 daddr {client.ip} tcp dport 8081 accept")
+        for cpe, public in public_addresses.items():
+            other = "cpe2" if cpe == "cpe1" else "cpe1"
+            # Use the exact address pair that would otherwise pick the other ISP.
+            src = f"2001:db8:ffff::{seen[other]}"
+            router.succeed(f"ip -n {cpe} -6 addr add {src}/128 dev lo")
+            router.succeed(f"ip netns exec {cpe} curl -g6fsS --noproxy '*' --max-time 4 "
+                           f"--interface {src} 'http://[{public}]:8081/who' | grep -Fx cpe1")
+        router.succeed("systemctl reload nftables.service")
+        wait(fetch6(2))
 
     host_ips = {}
     with subtest("hosts on both access networks get DHCP leases and reach company networks without return routes"):
@@ -342,11 +379,33 @@ in
             router.fail(f"systemctl is-active pppd-wan{n}.service",
                         f"ip -4 route show table {tables[n]} default 2>/dev/null | grep -q .")
             only_path(other)
+            wait(fetch6(seen[f"cpe{n}"]) + f" | grep -Fx {other}")
             for origin in ("host1", "host2"):
                 assert router.succeed(fetch(origin, 42)).strip() == other
             assert router.succeed("ip netns exec client2 " + modem_url(n)).strip() == f"cpe{n}"
             router.succeed(f"mv /run/test-credentials {secret}", f"systemctl start pppd-wan{n}.service")
             wait(both)
+            wait(dual6)
+
+    with subtest("WAN2 redial changes its public mapping without changing the LAN address"):
+        router.succeed("touch /run/renumber-wan2", "systemctl restart pppd-wan2")
+        wait("nft list chain ip6 mangle CM_DNPT | grep -F '${renewedPrefix}/64'")
+        router.fail("nft list chain ip6 mangle CM_DNPT | grep -F '${probePrefix}/64'")
+        wait(dual6)
+        wait(fetch6(seen["cpe2"]) + " | grep -Fx cpe2")
+        public = router.succeed("grep 'GET /who' /run/cpe2/http6.log | tail -1").split()[0]
+        assert IPv6Interface(public).ip in IPv6Network("${renewedPrefix}/64"), public
+        wait(both)
+
+    with subtest("Loss of both upstreams withdraws the router, not the client's ULA"):
+        router.succeed("systemctl stop pppd-wan1 pppd-wan2")
+        wait("! ip -n client -6 route show default proto ra | grep -q .")
+        wait("! " + v6_default + " | grep -q .")
+        router.succeed(f"ip -n client -6 addr show dev eth0 | grep -F '{client.ip}/64'",
+                       "systemctl restart cm-npt6", "systemctl start pppd-wan1 pppd-wan2")
+        wait(dual6)
+        wait(both)
+        wait(fetch6(2))
 
     with subtest("temporary WAN2 priority overrides but does not destroy ECMP"):
         router.succeed("ip route add default dev ppp-wan2 metric 50", "systemctl start cm-ecmp.service")
@@ -440,6 +499,19 @@ in
         wait(both)
         wait(fetch("client2", 42))
         wait(fetch("host1", 42))
+
+    with subtest("Stopping NPT withdraws the default and restores direct PD probes on both peers"):
+        wait(dual6)
+        wait(fetch6(2))
+        router.succeed("systemctl stop cm-npt6")
+        wait("! ip -n client -6 route show default proto ra | grep -q .")
+        router.fail("nft list chain ip6 mangle CM_DNPT", "nft list chain ip6 mangle CM_SNPT")
+        for n, pd in ((1, "${delegated}"), (2, "${renewedPrefix}")):
+            dev = f"ppp-wan{n}"
+            src = pd + "abcd"
+            router.succeed(f"ip -6 addr add {src}/128 dev {dev} noprefixroute valid_lft 60 preferred_lft 0",
+                           f"ping -6 -I {dev} -I {src} -c 2 -W 2 2001:db8:ffff::1",
+                           f"ip -6 addr del {src}/128 dev {dev}")
 
     with subtest("stopping the rollout restores the standalone WAN1 default"):
         router.succeed("systemctl stop cm-ecmp.timer")

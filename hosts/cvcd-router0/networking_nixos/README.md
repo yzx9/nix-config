@@ -67,12 +67,16 @@ detect the loss. This is not an Internet probe.
 
 ## Dual PPPoE IPv6 commissioning
 
-Both peers negotiate IPv6CP and request DHCPv6-PD. By default the router does
-not advertise anything on the company switch. Use a wired company SSH session;
-changing a peer's options causes a redial. Check that **both** IPv4 defaults
-and the ECMP route recover. The IPv6 main default should point to WAN1 only.
-WAN2 learns its RA default in IPv6 table 10002, selected by sockets explicitly
-bound to `ppp-wan2`; this is independent of the IPv4 table with the same ID.
+**Deploying this host advertises a default router on the entire company LAN**
+when at least one usable delegation exists. Obtain authorization before switching;
+low preference does not exclude clients using another IPv4 gateway. To keep only
+router-side IPv6, remove `npt6.nix` from module discovery before deployment.
+
+Both peers negotiate IPv6CP and request DHCPv6-PD. Use a wired company SSH
+session; changing a peer's options causes a redial. Check that **both** IPv4
+defaults and the ECMP route recover. The router's IPv6 main default uses WAN1.
+IPv6 table 10002 is for WAN2 probes and return traffic; company IPv6 forwarding
+uses ECMP table 10060. These are independent of the IPv4 tables.
 
 ```sh
 ip -4 route show default
@@ -102,13 +106,54 @@ prefix of length 64 or shorter with a positive valid lifetime in a DHCPv6
 **Reply**. Neither IPv6CP nor a WAN address is proof of delegation. A PPP
 link with only a link-local address can still route a delegated prefix.
 
-Only after checking the uplink and authorizing multicast RA on the company
-switch, set `host.services.cvcd-router.advertiseIPv6 = true;` alongside
-`config.host` in `hosts/cvcd-router0/default.nix` and rebuild. LAN1 advertises
-one dynamic /64 to the entire link, including clients that do not use either
-R6S IPv4 gateway. Verify a LAN client's address, default via LAN1's link-local
-address and a real IPv6 request. Only WAN1 supplies the LAN prefix. WAN2 is
-for explicit probes, not automatic IPv6 failover or load balancing.
+Before rollout test an unused address in subnet zero of each current PD, not
+just the PPP host address. On the existing probe-only generation, run this on
+the router as root, substituting an actual unused address for each placeholder.
+The interface and source are both pinned; no route or LAN advertisement is added.
+
+```sh
+probe_pd() (
+  set -eu
+  dev=$1
+  addr=$2
+  ip -6 addr add "$addr/128" dev "$dev" noprefixroute valid_lft 60 preferred_lft 0
+  trap 'ip -6 addr del "$addr/128" dev "$dev"' EXIT
+  ip -6 route get 2606:4700:4700::1111 from "$addr" oif "$dev"
+  ping -6 -I "$dev" -I "$addr" -c 3 -W 3 2606:4700:4700::1111
+)
+probe_pd ppp-wan1 '<address-in-WAN1-PD>'
+probe_pd ppp-wan2 '<address-in-WAN2-PD>'
+```
+
+## LAN1 IPv6 and NPTv6
+
+`cm-npt6` persists a random ULA /64 in `/var/lib/cm-npt6/prefix`. Keep this
+file across reflashes to preserve the LAN prefix. Only LAN1 advertises it, via
+SLAAC with a low-preference default and no DNS options. No public prefix is
+stored in the host configuration. Devices may also create temporary addresses.
+
+Every five seconds the service checks PPP carrier, RA defaults and live networkd
+leases. It maps the ULA to subnet zero of each distinct preferred PD using Linux
+SNPT/DNPT. With a /64, checksum adjustment can change part of the host ID. ECMP
+hashes the internal source and destination, not ports or flow labels. Renumbering
+or changing the set of available paths can break established connections. Losing
+both paths withdraws the default router; this is not a remote Internet probe.
+
+New inbound connections are blocked. Any future exception must match the
+translated internal address and service. Return marks select the ingress WAN.
+Verify a client has a ULA and default via LAN1, then make IPv6 requests to
+multiple destinations and check the counters:
+
+```sh
+systemctl status cm-npt6
+ip -6 route show table 10060
+sudo nft list table ip6 npt6
+sudo nft list chain ip6 mangle CM_SNPT
+sudo nft list chain ip6 mangle CM_DNPT
+```
+
+To withdraw advertisements and stop forwarding immediately, use
+`sudo systemctl stop cm-npt6`. This is temporary until the next start or boot.
 
 ## R6S interrupt affinity
 
