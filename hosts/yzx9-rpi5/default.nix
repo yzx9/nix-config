@@ -4,6 +4,8 @@ let
   inherit (import ../_shared.nix) user_yzx9 mkNetworkingLab;
 in
 inputs.self.lib.mkNixosRpiConfiguration {
+  dir = ./.;
+
   config.host = {
     hostname = "yzx9-rpi5";
     system = "aarch64-linux";
@@ -18,19 +20,6 @@ inputs.self.lib.mkNixosRpiConfiguration {
   };
 
   host = {
-    imports = [
-      ./atuin.nix
-      ./backup.nix
-      ./freshrss.nix
-      ./frpc.nix
-      ./glm-keepalive.nix
-      ./hardware-configuration.nix
-      ./mysql.nix
-      ./radicale.nix
-      ./readeck.nix
-      ./trilium.nix
-    ];
-
     networking = mkNetworkingLab "end0" "10.6.141.234";
   };
 }

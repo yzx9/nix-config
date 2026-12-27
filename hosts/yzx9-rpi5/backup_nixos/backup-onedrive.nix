@@ -1,5 +1,5 @@
 # Off-site restic backup to OneDrive via rclone, running in parallel with the
-# Borg -> NAS job in ./backup.nix.
+# Borg -> NAS job in ./backup-borg.nix.
 #
 # Scope (same as the Borg job): the FreshRSS data dir (with a consistent DB
 # export taken under the shared export lock) and Trilium's backup subdir only.
@@ -25,14 +25,14 @@ let
   passwordFile = "${stateDir}/repository-password";
   rcloneConfigFile = "${stateDir}/rclone.conf";
 
-  # Shared with the Borg preHook in ./backup.nix. The lock covers export +
+  # Shared with the Borg preHook in ./backup-borg.nix. The lock covers export +
   # upload so the two jobs never interleave a FreshRSS export with a backup
   # run reading those files.
   lockFile = "/run/backup-export/lock";
 
   # Bound the cloud job so a hung upload cannot block the nightly NAS backup
   # forever. The Borg side waits a little longer than the cloud job's total
-  # runtime cap (keep in sync with ./backup.nix).
+  # runtime cap (keep in sync with ./backup-borg.nix).
   cloudLockWaitSeconds = 300;
   cloudJobTimeout = "60m";
 

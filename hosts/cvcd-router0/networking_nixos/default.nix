@@ -1,16 +1,7 @@
 let
-  inherit (import ./topology.nix) company uplinks;
+  inherit (import ./_topology.nix) company uplinks;
 in
 {
-  imports = [
-    ./company.nix
-    ./mobile.nix
-    ./firewall.nix
-    ./discovery.nix
-    ./pppoe.nix
-    ./ecmp.nix
-  ];
-
   networking.useNetworkd = true;
   networking.useDHCP = false;
   boot.kernel.sysctl = {

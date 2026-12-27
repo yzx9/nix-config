@@ -1,7 +1,9 @@
 { agenix }:
 
 let
-  inherit (import ../../hosts/cvcd-router0/networking/topology.nix) uplinks;
+  router = ../../hosts/cvcd-router0;
+  network = router + "/networking_nixos";
+  inherit (import (network + "/_topology.nix")) uplinks;
   secretDir = "/run/test-pppoe";
 in
 {
@@ -9,11 +11,15 @@ in
 
   nodes.router =
     { lib, pkgs, ... }:
+    let
+      files = (import ../../lib/feature-files.nix lib).discover router;
+      # Exercise only the network stack, without the board's IRQ tuning.
+      networkModules = builtins.filter (
+        path: builtins.dirOf path == network && path != network + "/irq-affinity.nix"
+      ) files.nixos;
+    in
     {
-      imports = [
-        agenix.nixosModules.default
-        ../../hosts/cvcd-router0/networking
-      ];
+      imports = [ agenix.nixosModules.default ] ++ networkModules;
       # Exercise agenix path resolution without decrypting production credentials.
       age.enable = false;
       age.secretsDir = secretDir;

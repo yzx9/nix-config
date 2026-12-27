@@ -4,6 +4,8 @@ let
   inherit (import ../_shared.nix) user_yzx;
 in
 inputs.self.lib.mkHomeConfiguration {
+  dir = ./.;
+
   config.host = {
     hostname = "cvcd-gpu0";
     system = "x86_64-linux";

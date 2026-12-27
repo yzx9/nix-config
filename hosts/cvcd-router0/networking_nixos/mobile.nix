@@ -1,7 +1,7 @@
 { lib, ... }:
 
 let
-  inherit (import ./topology.nix) uplinks;
+  inherit (import ./_topology.nix) uplinks;
   dns = [
     "223.5.5.5"
     "119.29.29.29"

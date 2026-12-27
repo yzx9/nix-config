@@ -4,6 +4,8 @@ let
   inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkDarwinConfiguration {
+  dir = ./.;
+
   config.host = {
     hostname = "yzx9-mbp";
     system = "aarch64-darwin";
@@ -25,8 +27,4 @@ inputs.self.lib.mkDarwinConfiguration {
 
     docker.enable = true;
   };
-
-  host.imports = [
-    ./distributed-builds.nix
-  ];
 }

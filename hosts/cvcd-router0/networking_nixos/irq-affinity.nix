@@ -1,7 +1,7 @@
 { pkgs, ... }:
 
 let
-  inherit (import ./topology.nix) lan1 lan2 uplinks;
+  inherit (import ./_topology.nix) lan1 lan2 uplinks;
   # One Cortex-A76 per port. The USB NIC shares its host controller's IRQ.
   policy = pkgs.writeText "router-irq-affinity.json" (
     builtins.toJSON {

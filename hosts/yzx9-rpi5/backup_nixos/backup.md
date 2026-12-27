@@ -128,7 +128,7 @@ unbounded — check OneDrive quota when enabling.
 
 ## Migration TODO ( Borg -> restic )
 
-`backup.nix` carries the TODO. Plan: stand up restic->NAS as a third target,
+`backup-borg.nix` carries the TODO. Plan: stand up restic->NAS as a third target,
 verify restores from BOTH restic repos, only then stop the Borg timer. The
 Borg repository and its history are never auto-converted or pruned during
 migration.

@@ -6,7 +6,7 @@
 }:
 
 let
-  inherit (import ./topology.nix) uplinks;
+  inherit (import ./_topology.nix) uplinks;
   # Provision each line independently, including during initial setup.
   peers = lib.filterAttrs (name: _: config.age.secrets ? "pppoe-${name}") uplinks;
   ip = "${pkgs.iproute2}/bin/ip -4";

@@ -4,6 +4,8 @@ let
   inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkNixosConfiguration {
+  dir = ./.;
+
   config.host = {
     hostname = "yzx9-ws";
     system = "x86_64-linux";
@@ -28,23 +30,7 @@ inputs.self.lib.mkNixosConfiguration {
     };
   };
 
-  home.imports = [
-    ./codex-app-server.nix
-    ./codex-exec-server.nix
-  ];
-
   host = {
-    imports = [
-      # Include the results of the hardware scan.
-      ./hardware-configuration.nix
-
-      ./networking.nix
-      ./nex.nix
-      ./signoz.nix
-      ./swap.nix
-      ./xorg.nix
-    ];
-
     # enable binfmt QEMU
     boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 

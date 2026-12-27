@@ -1,10 +1,9 @@
 { config, pkgs, ... }:
 
 {
-  imports = [ ./backup-onedrive.nix ];
 
-  age.secrets.lab-account.file = ../../secrets/lab-account.age;
-  age.secrets.backup-passphrase.file = ../../secrets/backup-passphrase.age;
+  age.secrets.lab-account.file = ../../../secrets/lab-account.age;
+  age.secrets.backup-passphrase.file = ../../../secrets/backup-passphrase.age;
 
   environment.systemPackages = [ pkgs.cifs-utils ]; # samba
 

@@ -16,10 +16,13 @@ nix build .#PACKAGE
 
 General way:
 
-1. Add the host configuration to `hosts/$(hostname)/default.nix`, modify `home.nix` and `host.nix` as needed.
-2. Provision separate [age identities](secrets/README.md) for the system and/or user **before activation**.
+1. Create `hosts/$(hostname)/default.nix` and pass `dir = ./.;` to the host constructor.
+   `hosts/default.nix` registers each direct child directory with a `default.nix` entry point.
+2. Add host-specific modules using the same recursive [discovery rules](features/default.nix) as `features/`.
+   For example, `gpu.nix` is an outer feature, `gpu_nixos.nix` is a NixOS module, and `tools_home/` contains
+   Home Manager modules. Prefix helpers or private directories with `_`. Stage new files so the flake sees them.
+3. Provision separate [age identities](secrets/README.md) for the system and/or user **before activation**.
    Register only the public recipients in `secrets/keys/` and `secrets/agenix-rules.nix`, then rekey.
-3. Add the new host configuration to `hosts/default.nix`.
 4. Deploy the configuration to your host.
    - If you're adding a new host with a standalone Home Manager setup, using `nix develop` might be helpful.
    - Check the `deploy` command in `justfile`, if applicable
@@ -49,7 +52,7 @@ zstdcat sd.img.zst | sudo dd of=/dev/rdiskN bs=100m
 ```
 
 The image contains the full `aarch64-linux` system and uses the `FIRMWARE` and `NIXOS_SD` partition labels expected by
-`hardware-configuration.nix`. The root partition expands on first boot. The image does not include agenix identity keys;
+`hardware-configuration_nixos.nix`. The root partition expands on first boot. The image does not include agenix identity keys;
 provision the matching private keys on the Pi before starting services that need those secrets.
 
 ### NanoPi R6S: Flash a clean eMMC image

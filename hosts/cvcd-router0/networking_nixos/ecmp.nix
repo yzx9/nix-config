@@ -1,7 +1,7 @@
 { pkgs, ... }:
 
 let
-  inherit (import ./topology.nix) uplinks;
+  inherit (import ./_topology.nix) uplinks;
   links = pkgs.writeText "cm-uplinks.json" (builtins.toJSON uplinks);
   reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py} ${links}";
 in

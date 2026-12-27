@@ -1,7 +1,7 @@
 { lib, ... }:
 
 let
-  inherit (import ./topology.nix)
+  inherit (import ./_topology.nix)
     lan1
     lan2
     lanAddress

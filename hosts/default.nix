@@ -2,16 +2,14 @@
 
 let
   inherit (nixpkgs) lib;
-  recursiveMergeAttrs =
-    listOfAttrsets: lib.foldr (attrset: acc: lib.recursiveUpdate attrset acc) { } listOfAttrsets;
+  # Register only direct children. Each host discovers its own modules lazily.
+  hosts = lib.filterAttrs (
+    name: type:
+    type == "directory"
+    && !lib.hasPrefix "." name
+    && !lib.hasPrefix "_" name
+    && (builtins.readDir (./. + "/${name}"))."default.nix" or null == "regular"
+  ) (builtins.readDir ./.);
+  outputs = lib.mapAttrsToList (name: _: import (./. + "/${name}") inputs) hosts;
 in
-recursiveMergeAttrs [
-  (import ./cvcd-gpu0/default.nix inputs)
-  (import ./cvcd-gpu1/default.nix inputs)
-  (import ./cvcd-router0/default.nix inputs)
-  (import ./yzx9-mbp/default.nix inputs)
-  (import ./yzx9-pie/default.nix inputs)
-  (import ./yzx9-r6s/default.nix inputs)
-  (import ./yzx9-rpi5/default.nix inputs)
-  (import ./yzx9-ws/default.nix inputs)
-]
+lib.foldr lib.recursiveUpdate { } outputs

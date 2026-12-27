@@ -11,6 +11,7 @@ let
   specialArgs = { inherit inputs; };
   evalFeatures = import ./features.nix inputs;
   files = import ../features nixpkgs.lib;
+  inherit (import ./feature-files.nix nixpkgs.lib) discover;
 
   # Keep native modules at their original import depth: routing them through
   # deferredModule would change the merge order of packages and activation scripts.
@@ -29,13 +30,15 @@ let
   mkModules =
     cfg:
     let
+      local = if cfg ? dir then discover cfg.dir else { };
       parts = evalFeatures [
-        { imports = files.default; }
+        { imports = files.default ++ (local.default or [ ]); }
         cfg.config
       ];
       inherit (parts) host;
       home = [
         (cfg.home or { })
+        { imports = local.home or [ ]; }
         parts.home
         inputs.self.homeManagerModules.default
         agenix.homeManagerModules.default
@@ -43,28 +46,36 @@ let
     in
     {
       inherit home host;
-      system = platform: [
-        (cfg.host or { })
-        parts.system
-        parts.${platform}
-        {
-          imports = files.system ++ platformModules.${platform} ++ files.${platform};
-          age.identityPaths = [ "/etc/agenix/identity.txt" ];
-          home-manager = {
-            useGlobalPkgs = true;
-            useUserPackages = true;
-            extraSpecialArgs = specialArgs;
-            users.${host.user.name}.imports = files.home;
-            sharedModules = home;
-          };
-        }
-      ];
+      system =
+        platform: boards:
+        let
+          native = [
+            (cfg.host or { })
+            { imports = (local.system or [ ]) ++ (local.${platform} or [ ]); }
+          ];
+        in
+        (if boards == [ ] then native else [ { imports = boards ++ native; } ])
+        ++ [
+          parts.system
+          parts.${platform}
+          {
+            imports = files.system ++ platformModules.${platform} ++ files.${platform};
+            age.identityPaths = [ "/etc/agenix/identity.txt" ];
+            home-manager = {
+              useGlobalPkgs = true;
+              useUserPackages = true;
+              extraSpecialArgs = specialArgs;
+              users.${host.user.name}.imports = files.home;
+              sharedModules = home;
+            };
+          }
+        ];
     };
 
   # Use the literal cfg.config.host.hostname for output keys so listing hosts
   # never forces another host's feature evaluation.
   mkNixosConfiguration =
-    cfg:
+    boards: cfg:
     let
       modules = mkModules cfg;
     in
@@ -72,25 +83,17 @@ let
       nixosConfigurations."${cfg.config.host.hostname}" = nixpkgs.lib.nixosSystem {
         inherit (modules.host) system;
         inherit specialArgs;
-        modules = modules.system "nixos";
+        modules = modules.system "nixos" boards;
       };
     };
 in
 {
-  inherit mkNixosConfiguration;
+  mkNixosConfiguration = mkNixosConfiguration [ ];
 
   mkNixosNanopiR6sConfiguration =
     cfg:
     let
-      host = mkNixosConfiguration (
-        cfg
-        // {
-          host.imports = [
-            ./nanopi-r6s
-            (cfg.host or { })
-          ];
-        }
-      );
+      host = mkNixosConfiguration [ ./nanopi-r6s ] cfg;
     in
     host
     // {
@@ -103,7 +106,7 @@ in
     cfg:
     let
       modules = mkModules cfg;
-      rpiCommonModules = modules.system "nixos" ++ [
+      rpiCommonModules = modules.system "nixos" [ ] ++ [
         {
           # Rpi use custom bootloader
           boot.loader.raspberry-pi.bootloader = "kernel";
@@ -144,7 +147,7 @@ in
       # The `sd-image` module is added only here so the running system stays
       # untouched; it produces `config.system.build.sdImage` with the
       # `FIRMWARE` / `NIXOS_SD` partition labels already expected by the
-      # host's `hardware-configuration.nix`.
+      # host's `hardware-configuration_nixos.nix`.
       images."${cfg.config.host.hostname}" =
         (rpiSystem [ nixos-raspberrypi.nixosModules.sd-image ]).config.system.build.sdImage;
     };
@@ -158,7 +161,7 @@ in
       darwinConfigurations."${cfg.config.host.hostname}" = nix-darwin.lib.darwinSystem {
         inherit (modules.host) system;
         inherit specialArgs;
-        modules = modules.system "darwin";
+        modules = modules.system "darwin" [ ];
       };
     };
 

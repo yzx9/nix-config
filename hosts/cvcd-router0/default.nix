@@ -4,6 +4,8 @@ let
   inherit (import ../_shared.nix) user_yzx9;
 in
 inputs.self.lib.mkNixosNanopiR6sConfiguration {
+  dir = ./.;
+
   config.host = {
     hostname = "cvcd-router0";
     system = "aarch64-linux";
@@ -11,10 +13,4 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
 
     traits.personal = false;
   };
-
-  host.imports = [
-    ./networking
-    ./networking/irq-affinity.nix
-    ./tailscale.nix
-  ];
 }

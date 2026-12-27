@@ -1,7 +1,7 @@
 { lib, pkgs, ... }:
 
 let
-  inherit (import ./topology.nix) lan1 accessPorts ssdpGroup;
+  inherit (import ./_topology.nix) lan1 accessPorts ssdpGroup;
   # LAN1 and company-usb share a switch. Use only one copy of each group.
   interfaces = [ lan1 ] ++ accessPorts;
   routes = pkgs.writeText "ssdp.conf" ''
