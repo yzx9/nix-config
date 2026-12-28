@@ -56,6 +56,10 @@ in
   "atuin-session.age".publicKeys = personal;
   "atuin-key.age".publicKeys = personal;
   "backup-passphrase.age".publicKeys = personal;
+  "dot-oauth.age".publicKeys = [
+    system_yzx9-r6s
+    rescue
+  ];
   "freshrss-pwd.age".publicKeys = personal;
   "frpc.toml.age".publicKeys = personal;
   "lab-account.age".publicKeys = personal;

@@ -148,6 +148,7 @@
             pkgs = nixpkgs.legacyPackages.${system};
             inherit (inputs.home-manager.lib) homeManagerConfiguration;
           };
+          mcp-hub = import ./hosts/yzx9-r6s/envoy_nixos/_tests { pkgs = nixpkgs.legacyPackages.${system}; };
           signoz =
             (nixpkgs.legacyPackages.${system}.extend inputs.self.overlays.default).testers.runNixOSTest
               ./nixosModules/tests/signoz.nix;
