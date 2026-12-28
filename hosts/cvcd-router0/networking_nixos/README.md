@@ -151,8 +151,9 @@ SLAAC with a low-preference default and no DNS options. No public prefix is
 stored in the host configuration. Devices may also create temporary addresses.
 
 Every five seconds the service checks PPP carrier, RA defaults and live networkd
-leases. It maps the ULA to subnet zero of each distinct preferred PD using Linux
-SNPT/DNPT. With a /64, checksum adjustment can change part of the host ID. ECMP
+leases. It repairs missing ECMP hops and changes to its own translation chains,
+not a missing upstream RA default. It maps the ULA to subnet zero of each
+distinct preferred PD using Linux SNPT/DNPT. With a /64, checksum adjustment can change part of the host ID. ECMP
 hashes the internal source and destination, not ports or flow labels. Renumbering
 or changing the set of available paths can break established connections. Losing
 both paths withdraws the default router; this is not a remote Internet probe.
@@ -170,8 +171,9 @@ sudo nft list chain ip6 mangle CM_SNPT
 sudo nft list chain ip6 mangle CM_DNPT
 ```
 
-To withdraw advertisements and stop forwarding immediately, use
-`sudo systemctl stop cm-npt6`. This is temporary until the next start or boot.
+`sudo systemctl stop cm-npt6` closes forwarding first, then asks radvd to
+withdraw the default. If radvd hangs, clients may retain the default until
+its 90-second lifetime expires. The service starts again on the next boot.
 
 ## R6S interrupt affinity
 

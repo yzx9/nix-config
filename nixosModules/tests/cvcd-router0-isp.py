@@ -29,7 +29,9 @@ def reply(packet):
         address = IPv6Address(wan_address).packed
         response += option(3, options[3][:4] + timers + option(5, address + lifetimes))
     if 25 in options:  # IA_PD with one /60
-        delegated = lifetimes + bytes([60]) + IPv6Address(prefix).packed
+        # An infinite valid lifetime can be omitted from networkd's JSON.
+        valid = 0xFFFFFFFF if interface == "ac2" else 3600
+        delegated = pack("!IIB", 1800, valid, 60) + IPv6Address(prefix).packed
         response += option(25, options[25][:4] + timers + option(26, delegated))
     return response
 

@@ -76,9 +76,18 @@ def upstream(dev, route_table):
         return None
     now = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000
     for pd in link.get("DHCPv6Client", {}).get("Prefixes", []):
-        if min(pd["PreferredLifetimeUSec"], pd["ValidLifetimeUSec"]) <= now:
+        try:
+            # networkd omits infinite USEC timestamps. Zero still means expired.
+            if any(
+                pd[key] <= now
+                for key in ("PreferredLifetimeUSec", "ValidLifetimeUSec")
+                if key in pd
+            ):
+                continue
+            prefix = IPv6Network((pd["PrefixString"], pd["PrefixLength"]))
+        except (KeyError, TypeError, ValueError) as exc:
+            print(f"{dev}: ignoring invalid delegation: {exc}", file=sys.stderr)
             continue
-        prefix = IPv6Network((pd["PrefixString"], pd["PrefixLength"]))
         if prefix.prefixlen <= 64 and prefix.subnet_of(IPv6Network("2000::/3")):
             # Map just subnet zero; never claim the rest of a delegated /60.
             return str(IPv6Network((prefix.network_address, 64))), gateway, link["Index"]
@@ -88,7 +97,11 @@ def upstream(dev, route_table):
 def usable_links():
     links = {}
     for dev, route_table in config["upstreams"].items():
-        link = upstream(dev, route_table)
+        try:
+            link = upstream(dev, route_table)
+        except (KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
+            print(f"{dev}: cannot read uplink state: {exc}", file=sys.stderr)
+            continue
         # The ISP has previously returned the same prefix on both sessions.
         if link and all(link[0] != other[0] for other in links.values()):
             links[dev] = link
@@ -168,10 +181,43 @@ def advertise(inside):
 def withdraw(ra):
     if ra is not None and ra.poll() is None:
         ra.terminate()  # radvd sends a final zero-router-lifetime RA on SIGTERM.
-        ra.wait(timeout=10)
+        try:
+            ra.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            print("radvd did not stop; killing it", file=sys.stderr)
+            ra.kill()
+            ra.wait(timeout=5)
 
 
-def ready(inside, links):
+def default_ready(links):
+    result = run(
+        "ip", "-j", "-6", "route", "show", "table", table, "default", "proto", "196", check=False
+    )
+    routes = [] if result.returncode else json.loads(result.stdout)
+    if len(routes) != 1:
+        return False
+    # iproute2 reports a single remaining hop directly on the route.
+    hops = routes[0].get("nexthops", routes)
+    return len(hops) == len(links) and {
+        (hop.get("dev"), hop.get("gateway"), hop.get("weight", 1)) for hop in hops
+    } == {(dev, gateway, 1) for dev, (_, gateway, _) in links.items()}
+
+
+def translation_state():
+    # Compare only the four chains we own. Include handles to detect replacement
+    # of opaque xt targets, but omit packet counters that change on every flow.
+    result = run("nft", "-j", "-s", "list", "table", "ip6", "mangle", check=False)
+    if result.returncode:
+        return None
+    owned = {"cm_in", "cm_out", "CM_DNPT", "CM_SNPT"}
+    return [
+        item
+        for item in json.loads(result.stdout)["nftables"]
+        if item.get("chain", {}).get("name") in owned or item.get("rule", {}).get("chain") in owned
+    ]
+
+
+def ready(inside, links, installed):
     # A short LAN carrier flap can drop its route between polls. A live
     # nftables reload also recreates the empty forwarding sets.
     routes = run("ip", "-6", "route", "show", "exact", inside, "dev", lan, "proto", "196")
@@ -179,13 +225,17 @@ def ready(inside, links):
         return False
     devices = ", ".join(f'"{dev}"' for dev in links)
     query = f"get element ip6 npt6 active {{ {devices} }}"
-    return run("nft", query, check=False).returncode == 0
+    return (
+        run("nft", query, check=False).returncode == 0
+        and default_ready(links)
+        and installed == translation_state()
+    )
 
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
     inside = local_prefix()
-    previous = ra = None
+    previous = installed = ra = None
     try:
         while not stopping.is_set():
             if ra is not None and ra.poll() is not None:
@@ -194,36 +244,41 @@ def main():
             links = (
                 usable_links() if carrier.exists() and carrier.read_text().strip() == "up" else {}
             )
-            if not links:
-                withdraw(ra)
-                ra = None
-            if previous != links or (links and not ready(inside, links)):
+            if previous != links or (links and not ready(inside, links, installed)):
                 if links:
                     run("ip", "-6", "route", "replace", inside, "dev", lan, "proto", "196")
                 apply(inside, links)
+                installed = translation_state() if links else None
+                if links and not installed:
+                    raise RuntimeError("NPT chains missing after installation")
                 previous = links
-            if links and ra is None:
+            if not links:
+                withdraw(ra)
+                ra = None
+            elif ra is None:
                 ra = advertise(inside)
             stopping.wait(5)
     finally:
-        withdraw(ra)
-        run("nft", "flush", "set", "ip6", "npt6", "active", check=False)
-        run("ip", "-6", "route", "flush", "table", table, "proto", "196", check=False)
-        run("ip", "-6", "route", "del", inside, "dev", lan, "proto", "196", check=False)
-        run(
-            "nft",
-            "-f",
-            "-",
-            data="""
-flush chain ip6 mangle cm_in
-flush chain ip6 mangle cm_out
-delete chain ip6 mangle cm_in
-delete chain ip6 mangle cm_out
-delete chain ip6 mangle CM_DNPT
-delete chain ip6 mangle CM_SNPT
+        # Close forwarding before waiting on radvd. A stalled child must not
+        # prevent routing or translation cleanup, even after a partial reload.
+        try:
+            run("nft", "flush", "set", "ip6", "npt6", "active", check=False)
+            withdraw(ra)
+        finally:
+            run("ip", "-6", "route", "flush", "table", table, "proto", "196", check=False)
+            run("ip", "-6", "route", "del", inside, "dev", lan, "proto", "196", check=False)
+            run(
+                "nft",
+                "-f",
+                "-",
+                data="""
+destroy chain ip6 mangle cm_in
+destroy chain ip6 mangle cm_out
+destroy chain ip6 mangle CM_DNPT
+destroy chain ip6 mangle CM_SNPT
 """,
-            check=False,
-        )
+                check=False,
+            )
 
 
 if __name__ == "__main__":

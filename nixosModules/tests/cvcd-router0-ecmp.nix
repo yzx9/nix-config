@@ -324,6 +324,16 @@ in
         router.succeed("systemctl reload nftables.service")
         wait(fetch6(2))
 
+    with subtest("Missing ECMP hops or translation rules are repaired without restarting NPT"):
+        npt_invocation = "systemctl show -p InvocationID --value cm-npt6"
+        npt_session = router.succeed(npt_invocation)
+        router.succeed("ip -6 route replace table ${toString ipv6EcmpTable} default dev ppp-wan1 proto 196")
+        wait(dual6)
+        wait(fetch6(seen["cpe2"]) + " | grep -Fx cpe2")
+        router.succeed("nft flush chain ip6 mangle CM_DNPT", "nft flush chain ip6 mangle cm_out")
+        wait(fetch6(seen["cpe1"]) + " | grep -Fx cpe1")
+        assert router.succeed(npt_invocation) == npt_session
+
     host_ips = {}
     with subtest("hosts on both access networks get DHCP leases and reach company networks without return routes"):
         for n in tables:
@@ -380,6 +390,12 @@ in
                         f"ip -4 route show table {tables[n]} default 2>/dev/null | grep -q .")
             only_path(other)
             wait(fetch6(seen[f"cpe{n}"]) + f" | grep -Fx {other}")
+            if n == 1:
+                # No WAN1 fallback in main: traffic requires the repaired table.
+                wait(v6_default + " | grep -w ppp-wan2 | grep -v ppp-wan1")
+                router.succeed("ip -6 route flush table ${toString ipv6EcmpTable} proto 196")
+                wait(fetch6(2) + " | grep -Fx cpe2")
+                assert router.succeed(npt_invocation) == npt_session
             for origin in ("host1", "host2"):
                 assert router.succeed(fetch(origin, 42)).strip() == other
             assert router.succeed("ip netns exec client2 " + modem_url(n)).strip() == f"cpe{n}"
@@ -541,6 +557,20 @@ in
             router.succeed(f"ip -6 addr add {src}/128 dev {dev} noprefixroute valid_lft 60 preferred_lft 0",
                            f"ping -6 -I {dev} -I {src} -c 2 -W 2 2001:db8:ffff::1",
                            f"ip -6 addr del {src}/128 dev {dev}")
+
+    with subtest("A hung RA daemon cannot leave the gateway forwarding after shutdown"):
+        router.succeed("systemctl start cm-npt6")
+        wait(dual6)
+        wait(fetch6(2))
+        # Signal the supervisor directly: systemctl stop also sends SIGCONT.
+        router.succeed("kill -STOP $(cat /run/cm-npt6/radvd.pid)",
+                       "kill -TERM $(systemctl show -p MainPID --value cm-npt6)")
+        wait("! nft list set ip6 npt6 active | grep -q ppp-wan")
+        wait("systemctl show cm-npt6 -p ActiveState --value | grep -x inactive")
+        router.succeed("journalctl -b -u cm-npt6 -o cat | grep -F 'radvd did not stop'")
+        router.fail(v6_default + " | grep -q .", "nft list chain ip6 mangle CM_DNPT",
+                    "nft list chain ip6 mangle CM_SNPT",
+                    f"ip -6 route show exact {client.network} proto 196 | grep -q .")
 
     with subtest("stopping the rollout restores the standalone WAN1 default"):
         router.succeed("systemctl stop cm-ecmp.timer")
