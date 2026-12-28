@@ -24,6 +24,15 @@ let
           prefixLength = 24;
         }
       ];
+
+      # Send company traffic directly to its gateway instead of hairpinning through LAN1.
+      ipv4.routes = [
+        {
+          address = "10.6.0.0";
+          prefixLength = 16;
+          via = "10.6.141.1";
+        }
+      ];
     };
 
     defaultGateway = {
