@@ -9,7 +9,16 @@ let
   inherit (import ./_topology.nix) uplinks;
   # Provision each line independently, including during initial setup.
   peers = lib.filterAttrs (name: _: config.age.secrets ? "pppoe-${name}") uplinks;
-  ip = "${pkgs.iproute2}/bin/ip -4";
+  # IPv6CP can bring the service up before IPv4, and IPCP can renegotiate
+  # without restarting pppd. Install both defaults on every IPv4 up event.
+  ipUp =
+    name: link:
+    pkgs.writeShellScript "${name}-ip-up" ''
+      set -eu
+      test "$1" = "${link.interface}"
+      ${pkgs.iproute2}/bin/ip -4 route replace table ${toString link.table} default dev "$1"
+      ${pkgs.iproute2}/bin/ip -4 route replace default dev "$1" metric ${toString link.metric}
+    '';
 in
 {
   age.secrets = lib.filterAttrs (_: secret: builtins.pathExists secret.file) {
@@ -29,6 +38,7 @@ in
         noauth
         noipdefault
         nodefaultroute
+        ip-up-script ${ipUp name link}
         +ipv6
         mtu 1492
         mru 1492
@@ -39,7 +49,7 @@ in
   };
 
   systemd.services = lib.mapAttrs' (
-    name: link:
+    name: _:
     let
       secret = config.age.secrets."pppoe-${name}";
     in
@@ -50,24 +60,7 @@ in
       restartTriggers = [ secret.file ];
       unitConfig.ConditionPathExists = secret.path;
       startLimitIntervalSec = 0;
-      serviceConfig = {
-        RestartSec = lib.mkForce "10s";
-        # up_sdnotify fires on the first NCP. IPv6CP can beat IPCP.
-        ExecStartPost = [
-          (pkgs.writeShellScript "wait-${name}-ipcp" ''
-            for _ in {1..100}; do
-              if [[ -n "$(${ip} -o addr show dev ${link.interface} scope global)" ]]; then
-                exit 0
-              fi
-              ${pkgs.coreutils}/bin/sleep 0.1
-            done
-            echo 'Timed out waiting for ${lib.toUpper name} IPCP' >&2
-            exit 1
-          '')
-          "${ip} route replace table ${toString link.table} default dev ${link.interface}"
-          "${ip} route replace default dev ${link.interface} metric ${toString link.metric}"
-        ];
-      };
+      serviceConfig.RestartSec = lib.mkForce "10s";
     }
   ) peers;
 }

@@ -387,6 +387,35 @@ in
             wait(both)
             wait(dual6)
 
+    with subtest("Delayed IPCP does not tear down IPv6CP or require another PPP session"):
+        # Block only IPCP (0x8021 after the six-byte PPPoE header), not LCP,
+        # IPv6CP or IPv6. Release it within pppd's normal retry budget.
+        router.succeed("ip netns exec switch2 nft 'add table bridge delay; "
+                       "add chain bridge delay ipc { type filter hook forward priority filter; }; "
+                       "add rule bridge delay ipc ether type 0x8864 @nh,48,16 0x8021 counter drop'",
+                       "systemctl restart pppd-wan2")
+        invocation = "systemctl show -p InvocationID --value pppd-wan2"
+        session = router.succeed(invocation)
+        wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
+        start = float(router.succeed("cut -d' ' -f1 /proc/uptime"))
+        wait(f"awk '$1 > {start + 11} {{ ok=1 }} END {{ exit !ok }}' /proc/uptime")
+        router.fail("ip -4 -o addr show dev ppp-wan2 | grep -w inet")
+        router.succeed(probe + " --interface ppp-wan2 | grep -Fx cpe2",
+                       "ip netns exec switch2 nft delete table bridge delay")
+        wait(both)
+        assert router.succeed(invocation) == session
+
+    with subtest("Repeated IPv4 up events restore both defaults without restarting pppd"):
+        hook = router.succeed("awk '$1 == \"ip-up-script\" { print $2 }' /etc/ppp/peers/wan2").strip()
+        router.succeed(f"ip -4 route del table {tables[2]} default dev ppp-wan2",
+                       "ip -4 route del default dev ppp-wan2 metric ${toString uplinks.wan2.metric}",
+                       "systemctl start cm-ecmp.service")
+        wait("! " + managed)
+        router.succeed(f"{hook} ppp-wan2", f"{hook} ppp-wan2")
+        wait(both)
+        router.succeed(default + " | grep -F 'default dev ppp-wan2 scope link metric ${toString uplinks.wan2.metric}'")
+        assert router.succeed(invocation) == session
+
     with subtest("WAN2 redial changes its public mapping without changing the LAN address"):
         router.succeed("touch /run/renumber-wan2", "systemctl restart pppd-wan2")
         wait("nft list chain ip6 mangle CM_DNPT | grep -F '${renewedPrefix}/64'")
