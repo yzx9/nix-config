@@ -6,8 +6,7 @@ let
   reconcile = "${pkgs.python3}/bin/python3 -I ${./ecmp.py} ${links}";
 in
 {
-  # The oneshot owns only its tagged route/rules, not the PPP fallback routes.
-  # Stopping the timer also undoes its routing changes, including on rollback.
+  # A paused timer removes only the ECMP overlay, not the PPP fallback routes.
   systemd.services.cm-ecmp-lifetime = {
     description = "Own the lifetime of the managed mobile default route";
     partOf = [ "cm-ecmp.timer" ];
@@ -15,6 +14,7 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      RuntimeDirectory = "cm-ecmp";
       ExecStart = "${pkgs.coreutils}/bin/true";
       ExecStop = "${reconcile} reset";
     };

@@ -455,10 +455,10 @@ in
     with subtest("Delayed IPCP does not tear down IPv6CP or require another PPP session"):
         # Block only IPCP (0x8021 after the six-byte PPPoE header), not LCP,
         # IPv6CP or IPv6. Release it within pppd's normal retry budget.
-        router.succeed("ip netns exec switch2 nft 'add table bridge delay; "
-                       "add chain bridge delay ipc { type filter hook forward priority filter; }; "
-                       "add rule bridge delay ipc ether type 0x8864 @nh,48,16 0x8021 counter drop'",
-                       "systemctl restart pppd-wan2")
+        block_ipcp = ("ip netns exec switch2 nft 'add table bridge delay; "
+                      "add chain bridge delay ipc { type filter hook forward priority filter; }; "
+                      "add rule bridge delay ipc ether type 0x8864 @nh,48,16 0x8021 counter drop'")
+        router.succeed(block_ipcp, "systemctl restart pppd-wan2")
         invocation = "systemctl show -p InvocationID --value pppd-wan2"
         session = router.succeed(invocation)
         wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
@@ -470,16 +470,27 @@ in
         wait(both)
         assert router.succeed(invocation) == session
 
-    with subtest("Repeated IPv4 up events restore both defaults without restarting pppd"):
-        hook = router.succeed("awk '$1 == \"ip-up-script\" { print $2 }' /etc/ppp/peers/wan2").strip()
-        router.succeed(f"ip -4 route del table {tables[2]} default dev ppp-wan2",
-                       "ip -4 route del default dev ppp-wan2 metric ${toString uplinks.wan2.metric}",
-                       "systemctl start cm-ecmp.service")
-        wait("! " + managed)
-        router.succeed(f"{hook} ppp-wan2", f"{hook} ppp-wan2")
+    with subtest("Both missing IPv4 defaults are repaired even if the ip-up hook failed"):
+        fallback = "default dev ppp-wan2 metric ${toString uplinks.wan2.metric}"
+        router.succeed("ip -4 route del " + fallback)
+        wait(default + " | grep -F 'dev ppp-wan2 scope link metric ${toString uplinks.wan2.metric}'")
+        router.succeed(f"ip -4 route del table {tables[2]} default dev ppp-wan2")
+        wait(f"ip -4 route show table {tables[2]} default | grep -w ppp-wan2")
         wait(both)
-        router.succeed(default + " | grep -F 'default dev ppp-wan2 scope link metric ${toString uplinks.wan2.metric}'")
         assert router.succeed(invocation) == session
+
+    with subtest("Exhausted IPCP retries redial only the affected peer"):
+        wan1 = invocation.replace("wan2", "wan1")
+        healthy = router.succeed(wan1)
+        router.succeed(block_ipcp, "systemctl restart pppd-wan2")
+        stalled = router.succeed(invocation).strip()
+        wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
+        wait("journalctl -b -u cm-ecmp -o cat | grep -F 'ppp-wan2: no IPv4 after IPCP retry window'")
+        router.succeed("ip netns exec switch2 nft delete table bridge delay")
+        wait(both)
+        wait(dual6)
+        assert router.succeed(invocation).strip() != stalled
+        assert router.succeed(wan1) == healthy
 
     with subtest("WAN2 redial changes its public mapping without changing the LAN address"):
         router.succeed("touch /run/renumber-wan2", "systemctl restart pppd-wan2")
@@ -512,6 +523,16 @@ in
         router.succeed("systemctl stop cm-ecmp.timer")
         wait_for_cleanup()
         only_path("cpe1")
+
+    with subtest("Repeated IPv4 up events restore both defaults without the ECMP timer"):
+        session = router.succeed(invocation)
+        hook = router.succeed("awk '$1 == \"ip-up-script\" { print $2 }' /etc/ppp/peers/wan2").strip()
+        router.succeed(f"ip -4 route del table {tables[2]} default dev ppp-wan2",
+                       "ip -4 route del " + fallback,
+                       f"{hook} ppp-wan2", f"{hook} ppp-wan2",
+                       f"ip -4 route show table {tables[2]} default | grep -w ppp-wan2",
+                       default + " | grep -F 'dev ppp-wan2 scope link metric ${toString uplinks.wan2.metric}'")
+        assert router.succeed(invocation) == session
 
     with subtest("canary rule steers only one LAN pair and survives a WAN2 service restart"):
         canary = f"pref 18090 iif enP4p65s0 from 10.6.141.10/32 to 198.51.100.42/32 table {tables[2]}"

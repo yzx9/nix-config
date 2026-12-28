@@ -74,11 +74,17 @@ can ping and access the web interfaces of both modems, even without PPP.
 | `ppp-wan2` | `end0` | `192.168.2.254` / `192.168.2.1` | 10002 | 502 |
 
 The ISP can assign the same peer IP to both links. Routes use the device, not
-that IP. Each session gets an independent default after IPCP. With both up,
-`cm-ecmp.timer` adds an equal-weight default at metric 100 and pins local
-sockets by source. Stopping the timer removes the overlay and source rules;
-the remaining defaults prefer WAN1. Carrier loss triggers a redial. If a switch keeps
-the Ethernet link up when a modem disconnects, PPP relies on LCP echoes to
+that IP. On each successful IPCP negotiation, the PPP `ip-up` hook installs a
+main-table fallback and a source-table default. `cm-ecmp.timer` repairs either
+route if missing, pins local sockets by source and adds an equal-weight default
+at metric 100 when both peers are ready. Stopping the timer pauses these checks
+and removes the ECMP route and source rules. The hook still runs and the
+remaining defaults prefer WAN1.
+
+IPv6CP can keep a session alive after IPCP gives up. If the timer observes the
+same PPP interface without IPv4 for at least 45 seconds, it requests a redial
+of that peer only. Carrier loss triggers a redial without this delay. If a
+switch keeps Ethernet up when a modem disconnects, PPP relies on LCP echoes to
 detect the loss. This is not an Internet probe.
 
 ## Dual PPPoE IPv6 commissioning

@@ -3,6 +3,8 @@
 import json
 import subprocess
 import sys
+import time
+from pathlib import Path
 
 # PPP device, Ethernet carrier, source table, rule priority
 PROTO, METRIC = "196", 100  # private to this host
@@ -23,30 +25,58 @@ def write(*args):
 
 
 def defaults(table="main"):
-    return read(
-        "route", "show", "table", table, "exact", "0.0.0.0/0", optional=table != "main"
-    )
+    return read("route", "show", "table", table, "exact", "0.0.0.0/0", optional=table != "main")
+
+
+def redial(name):
+    subprocess.run(["systemctl", "kill", "-s", "SIGHUP", f"pppd-{name}.service"], check=False)
+
+
+def restore_defaults(link):
+    # The ip-up hook is asynchronous. Repair either missing route on the next
+    # poll, without overwriting a different route that owns the same metric.
+    dev = link["interface"]
+    for table, metric in ((link["table"], 0), ("main", link["metric"])):
+        if any(r.get("dev") == dev and r.get("metric", 0) == metric for r in defaults(table)):
+            continue
+        try:
+            write("route", "add", "table", table, "default", "dev", dev, "metric", metric)
+        except subprocess.CalledProcessError:
+            return False  # Concurrent ip-up or redial; recheck on the next tick.
+    return True
 
 
 def ppp_address(name, link):
     dev = link["interface"]
-    links = read("addr", "show", "dev", dev, optional=True)
-    if not links:
+    pending = Path("/run/cm-ecmp") / name
+    # `ip -4 addr` can omit an interface entirely before IPCP succeeds.
+    session = read("link", "show", "dev", dev, optional=True)
+    if not session:
+        pending.unlink(missing_ok=True)
         return None
     physical = read("link", "show", "dev", link["device"], optional=True)
     if not physical or "LOWER_UP" not in physical[0]["flags"]:
         # Don't reuse a stale session if carrier returns before LCP times out.
-        subprocess.run(
-            ["systemctl", "kill", "-s", "SIGHUP", f"pppd-{name}.service"],
-            check=False,  # pppd may already have exited
-        )
+        redial(name)
         return None
-    if "LOWER_UP" in links[0]["flags"] and any(
-        r.get("dev") == dev for r in defaults(link["table"])
-    ):
-        for addr in links[0]["addr_info"]:
-            if str(addr["scope"]) == "0":
-                return addr["local"]
+    for current in read("addr", "show", "dev", dev, optional=True):
+        for addr in current["addr_info"]:
+            if str(addr["scope"]) == "0" and "LOWER_UP" in current["flags"]:
+                pending.unlink(missing_ok=True)
+                return addr["local"] if restore_defaults(link) else None
+
+    # IPv6CP can keep pppd alive indefinitely after IPCP's 10 x 3s retries.
+    # Count only consecutive missing-address polls on this PPP instance.
+    index = session[0]["ifindex"]
+    now = time.monotonic()
+    if pending.exists():
+        previous, start = json.loads(pending.read_text())
+        if previous == index:
+            if now - start < 45:
+                return None
+            print(f"{dev}: no IPv4 after IPCP retry window, redialing", file=sys.stderr)
+            redial(name)
+    pending.write_text(json.dumps([index, now]))
     return None
 
 
