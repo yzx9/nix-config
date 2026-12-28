@@ -30,7 +30,14 @@ in
         iifname @active tcp flags & syn == syn tcp option maxseg size > 1432 tcp option maxseg size set 1432
         meta mark & 0x600 == 0x200 oifname != "${wan1}" drop
         meta mark & 0x600 == 0x400 oifname != "${wan2}" drop
+        # DNPT maps both public destinations to one conntrack tuple. Record the
+        # actual egress before SNPT and check it on replies after DNPT. Do not
+        # overwrite the ingress mark on explicitly admitted inbound connections.
+        iifname . ip6 saddr @inside oifname "${wan1}" ct direction original ct mark set (ct mark & 0xfffff9ff) | 0x200
+        iifname . ip6 saddr @inside oifname "${wan2}" ct direction original ct mark set (ct mark & 0xfffff9ff) | 0x400
         iifname . ip6 saddr @inside oifname @active ip6 daddr 2000::/3 accept
+        iifname "${wan1}" ct mark & 0x600 != 0x200 drop
+        iifname "${wan2}" ct mark & 0x600 != 0x400 drop
         iifname @active oifname . ip6 daddr @inside ct state established,related accept
       }
       chain after_snpt {

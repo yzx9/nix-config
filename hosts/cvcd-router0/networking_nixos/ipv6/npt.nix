@@ -24,9 +24,9 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [
       "systemd-networkd.service"
-      "nftables.service"
+      "cm-ipv6-forwarding.service"
     ];
-    requires = [ "nftables.service" ];
+    requires = [ "cm-ipv6-forwarding.service" ];
     partOf = [ "nftables.service" ];
     path = with pkgs; [
       iproute2

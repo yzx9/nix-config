@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from ipaddress import IPv6Network
+from itertools import product
 from pathlib import Path
 from threading import Event
 
@@ -58,9 +59,9 @@ def downstreams(base):
     }
 
 
-def upstream(dev, route_table):
+def upstreams(dev, route_table):
     if not Path(f"/sys/class/net/{dev}").exists():
-        return None
+        return
     status = run("networkctl", "--json=short", "status", dev, check=False)
     routes = run(
         "ip",
@@ -76,7 +77,7 @@ def upstream(dev, route_table):
         check=False,
     )
     if status.returncode or routes.returncode:
-        return None
+        return
     link = json.loads(status.stdout)
     gateway = next(
         (
@@ -87,7 +88,7 @@ def upstream(dev, route_table):
         None,
     )
     if not gateway or link.get("CarrierState") != "carrier":
-        return None
+        return
     now = time.clock_gettime_ns(time.CLOCK_BOOTTIME) // 1000
     for pd in link.get("DHCPv6Client", {}).get("Prefixes", []):
         try:
@@ -103,34 +104,42 @@ def upstream(dev, route_table):
             print(f"{dev}: ignoring invalid delegation: {exc}", file=sys.stderr)
             continue
         if prefix.prefixlen <= 64 and prefix.subnet_of(IPv6Network("2000::/3")):
-            return prefix, gateway, link["Index"]
-    return None
+            yield prefix, gateway, link["Index"]
 
 
-def forwarding_plan(base):
+def forwarding_plan(base, previous):
     inside = downstreams(base)
-    links = {}
-    covered = set()
+    choices = {}
     for dev, route_table in config["upstreams"].items():
         try:
-            link = upstream(dev, route_table)
+            # Sorting makes equal scores independent of networkd's lease order.
+            choices[dev] = [*sorted(set(upstreams(dev, route_table))), None]
         except (KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
             print(f"{dev}: cannot read uplink state: {exc}", file=sys.stderr)
+
+    # A WAN may have multiple preferred leases while renumbering. Consider both
+    # peers together: the first usable PD may also be the other peer's only PD.
+    best = ({}, {})
+    score = (0, 0, 0)
+    for selected in product(*choices.values()):
+        links = {dev: link for dev, link in zip(choices, selected) if link}
+        if not links:
             continue
-        if not link:
+        prefixes = [link[0] for link in links.values()]
+        if len(prefixes) == 2 and prefixes[0].overlaps(prefixes[1]):
             continue
-        # All ECMP paths must cover every advertised subnet. If a lease shrinks,
-        # prefer the wider coverage, retaining subnet zero even with only a /64.
-        eligible = {lan for lan in inside if subnet(link[0], lan).subnet_of(link[0])}
-        if eligible > covered:
-            covered = eligible
-            links.clear()
-        if not eligible or eligible != covered:
-            continue
-        # The ISP has previously returned the same prefix on both sessions.
-        if not any(link[0].overlaps(other[0]) for other in links.values()):
-            links[dev] = link
-    return {lan: prefix for lan, prefix in inside.items() if lan in covered}, links
+        covered = {
+            lan: local
+            for lan, local in inside.items()
+            if all(subnet(pd, lan).subnet_of(pd) for pd in prefixes)
+        }
+        retained = sum(
+            dev in previous and previous[dev][0] == link[0] for dev, link in links.items()
+        )
+        rank = (len(covered), len(links), retained)
+        if covered and rank > score:
+            best, score = (covered, links), rank
+    return best
 
 
 def translations(inside, links):
@@ -164,28 +173,38 @@ add rule ip6 mangle cm_out jump CM_SNPT
     )
 
 
-def apply(inside, links):
+def set_forwarding(inside, links):
+    # One nft transaction: other LANs never observe an empty intermediate set.
+    commands = ["flush set ip6 npt6 active", "flush set ip6 npt6 inside"]
+    if inside and links:
+        devices = ", ".join(f'"{dev}"' for dev in links)
+        clients = ", ".join(f'"{dev}" . {prefix}' for dev, prefix in inside.items())
+        commands += [
+            f"add element ip6 npt6 inside {{ {clients} }}",
+            f"add element ip6 npt6 active {{ {devices} }}",
+        ]
+    run("nft", "-f", "-", data="\n".join(commands) + "\n")
+
+
+def apply(inside, links, previous):
     print(f"{inside} via {links}", flush=True)
-    run("nft", "-f", "-", data="flush set ip6 npt6 active\nflush set ip6 npt6 inside\n")
+    # Deny departed paths before replacing translations. Admit new paths only
+    # after routes and translations are installed. Unchanged paths stay live.
+    old_inside, old_links = previous
+    kept = {lan: p for lan, p in inside.items() if old_inside.get(lan) == p}
+    stable = {dev: link for dev, link in links.items() if old_links.get(dev) == link}
+    if kept != old_inside or stable != old_links or not links:
+        set_forwarding(kept, stable)
     translations(inside, links)
     if not links:
         run("ip", "-6", "route", "flush", "table", table, "proto", "196", check=False)
         return
-    hops = []
-    for dev, (_, gateway, _) in links.items():
-        hops.extend(["nexthop", "via", gateway, "dev", dev, "weight", "1"])
-    run("ip", "-6", "route", "replace", "table", table, "default", "proto", "196", *hops)
-    devices = ", ".join(f'"{dev}"' for dev in links)
-    clients = ", ".join(f'"{dev}" . {prefix}' for dev, prefix in inside.items())
-    run(
-        "nft",
-        "-f",
-        "-",
-        data=f"""
-add element ip6 npt6 inside {{ {clients} }}
-add element ip6 npt6 active {{ {devices} }}
-""",
-    )
+    if not default_ready(links):
+        hops = []
+        for dev, (_, gateway, _) in links.items():
+            hops.extend(["nexthop", "via", gateway, "dev", dev, "weight", "1"])
+        run("ip", "-6", "route", "replace", "table", table, "default", "proto", "196", *hops)
+    set_forwarding(inside, links)
 
 
 def advertise(lan, inside):
@@ -235,7 +254,7 @@ def translation_state():
     # of opaque xt targets, but omit packet counters that change on every flow.
     result = run("nft", "-j", "-s", "list", "table", "ip6", "mangle", check=False)
     if result.returncode:
-        return None
+        return
     owned = {"cm_in", "cm_out", "CM_DNPT", "CM_SNPT"}
     return [
         item
@@ -257,15 +276,53 @@ def lan_routes(base, inside):
             run("ip", "-6", "route", "replace", prefix, "dev", lan, "proto", "196")
 
 
-def ready(links, installed):
-    # A live nftables reload recreates the empty forwarding sets.
-    devices = ", ".join(f'"{dev}"' for dev in links)
-    query = f"get element ip6 npt6 active {{ {devices} }}"
+def sets_ready(inside, links):
+    result = run("nft", "-j", "-s", "list", "table", "ip6", "npt6", check=False)
+    if result.returncode:
+        return False
+    sets = {
+        entry["set"]["name"]: entry["set"].get("elem", [])
+        for entry in json.loads(result.stdout)["nftables"]
+        if "set" in entry
+    }
+    # Compare both membership and cardinality: extra pairs would also grant access.
+    expected = [
+        {"concat": [lan, {"prefix": {"addr": str(p.network_address), "len": 64}}]}
+        for lan, p in inside.items()
+    ]
     return (
-        run("nft", query, check=False).returncode == 0
-        and default_ready(links)
-        and installed == translation_state()
+        len(sets.get("active", [])) == len(links)
+        and all(dev in sets["active"] for dev in links)
+        and len(sets.get("inside", [])) == len(expected)
+        and all(pair in sets["inside"] for pair in expected)
     )
+
+
+def reconcile(base, previous, installed):
+    # A link can disappear between networkctl and route replacement. Resample
+    # immediately, without withdrawing healthy advertisements on the first miss.
+    old = previous or ({}, {})
+    for attempt in range(3):
+        inside, links = forwarding_plan(base, old[1])
+        try:
+            lan_routes(base, inside)
+            if (
+                attempt
+                or previous != (inside, links)
+                or (links and (not default_ready(links) or installed != translation_state()))
+            ):
+                apply(inside, links, old)
+                installed = translation_state() if links else None
+                if links and not installed:
+                    raise RuntimeError("NPT chains missing after installation")
+            elif not sets_ready(inside, links):
+                set_forwarding(inside, links)
+            return (inside, links), installed
+        except subprocess.CalledProcessError as exc:
+            if exc.cmd[0] != "ip" or attempt == 2:
+                raise
+            print(f"route changed during reconciliation: {exc}; resampling", file=sys.stderr)
+            stopping.wait(0.2)
 
 
 def main():
@@ -275,14 +332,8 @@ def main():
     advertisers = {}
     try:
         while not stopping.is_set():
-            inside, links = forwarding_plan(base)
-            lan_routes(base, inside)
-            if previous != (inside, links) or (links and not ready(links, installed)):
-                apply(inside, links)
-                installed = translation_state() if links else None
-                if links and not installed:
-                    raise RuntimeError("NPT chains missing after installation")
-                previous = inside, links
+            previous, installed = reconcile(base, previous, installed)
+            inside, _ = previous
             for lan in advertisers.keys() - inside.keys():
                 withdraw(advertisers.pop(lan))
             for lan, prefix in inside.items():

@@ -159,21 +159,31 @@ not accept upstream RA or request DHCPv6; those are tasks for the PPP links.
 | Access 192.168.1.0/24 | `enP3p49s0` | 1 |
 | Access 192.168.2.0/24 | `end0` | 2 |
 
-A /60 covers all three IDs. If a PD shrinks, only uplinks covering the largest
-set of live downstreams participate in ECMP. With only a /64, LAN1 keeps subnet
-zero and the APs receive no default. The firewall pairs each ULA with its ingress
-interface and does not route IPv6 between the three downstream networks.
+A /60 covers all three IDs. During renumbering, `cm-npt6` considers all
+preferred delegations on both peers. It chooses non-overlapping prefixes that
+cover the most live downstreams, then the most WANs, keeping current mappings
+on ties. With only a /64, LAN1 keeps subnet zero and the APs receive no default.
 
-Every five seconds the service checks carrier, RA defaults and live networkd
-leases. It repairs missing ECMP hops and changes to its own translation chains,
-not a missing upstream RA default. Linux SNPT/DNPT maps each ULA /64 to its
-matching public /64. Checksum adjustment can change part of the host ID. ECMP
-hashes the internal source and destination, not ports or flow labels. Renumbering
-or changing the set of available paths can break established connections. Losing
-both paths withdraws the default router; this is not a remote Internet probe.
+Every five seconds the service checks PPP carrier, RA defaults and networkd
+leases. It repairs missing ECMP hops, changes to its translation chains and
+missing or extra members of the `inside` and `active` firewall sets. Adding or
+removing an AP leaves unchanged paths open. If a link disappears during a route
+update, the service samples the links again before withdrawing advertisements.
+It does not replace a missing upstream RA or probe the Internet. Losing both
+paths withdraws the default router.
 
-New inbound connections are blocked. Any future exception must match the
-translated internal address and service. Return marks select the ingress WAN.
+Linux SNPT/DNPT maps each ULA /64 to its matching public /64. Checksum
+adjustment can change part of the host ID. ECMP hashes the internal source and
+destination, not ports or flow labels. Renumbering or changing the set of
+available paths can break established connections.
+
+`cm-ipv6-forwarding` checks for the nftables forward chain before enabling
+kernel forwarding and resets forwarding to zero on stop. The firewall pairs
+each ULA prefix with its ingress interface and blocks inter-LAN forwarding and
+new inbound connections. Replies must arrive on the WAN used for the outbound
+flow. Any future inbound exception must match the translated internal address
+and service; return marks select the ingress WAN.
+
 On each network, verify a client has a ULA and a default via the local R6S
 link-local address. Make IPv6 requests to multiple destinations and check the
 per-subnet counters on both WANs:

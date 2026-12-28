@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 
 let
   inherit (import ../_topology.nix)
@@ -65,7 +65,28 @@ let
   ) uplinks;
 in
 {
-  systemd.network.config.networkConfig.IPv6Forwarding = true;
+  # networkd leaves global forwarding unchanged when an older generation
+  # omits IPv6Forwarding. This router must not forward without its filter.
+  # On rollback systemd stops the removed unit before reloading nftables.
+  systemd.services.cm-ipv6-forwarding = {
+    description = "Allow IPv6 forwarding only while the router filter is installed";
+    after = [ "nftables.service" ];
+    before = [
+      "systemd-networkd.service"
+      "shutdown.target"
+    ];
+    bindsTo = [ "nftables.service" ];
+    partOf = [ "nftables.service" ];
+    conflicts = [ "shutdown.target" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStartPre = "${pkgs.nftables}/bin/nft list chain ip6 npt6 forward";
+      ExecStart = "${pkgs.procps}/bin/sysctl -qw net.ipv6.conf.all.forwarding=1 net.ipv6.conf.default.forwarding=1";
+      ExecStopPost = "${pkgs.procps}/bin/sysctl -qw net.ipv6.conf.all.forwarding=0 net.ipv6.conf.default.forwarding=0";
+    };
+  };
 
   # Unlike IPv4, IPv6 policy 0 also hashes the per-flow label. Hash only
   # source and destination addresses so reconnects retain the same public IP.

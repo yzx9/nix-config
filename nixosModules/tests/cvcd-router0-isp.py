@@ -32,7 +32,11 @@ def reply(packet):
         # An infinite valid lifetime can be omitted from networkd's JSON.
         valid = 0xFFFFFFFF if interface == "ac2" else 3600
         delegated = pack("!IIB", 1800, valid, 60) + IPv6Address(prefix).packed
-        response += option(25, options[25][:4] + timers + option(26, delegated))
+        # Renumbering can leave a smaller, still-preferred prefix first in
+        # the same IA_PD. It must not displace the /60 covering all three LANs.
+        smaller = pack("!IIB", 1800, valid, 64) + IPv6Address("2001:db8:ab00::").packed
+        old = option(26, smaller) if interface == "ac2" else b""
+        response += option(25, options[25][:4] + timers + old + option(26, delegated))
     return response
 
 

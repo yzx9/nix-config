@@ -37,6 +37,7 @@ in
           exec ${pkgs.busybox}/bin/busybox udhcpc -f -n -q -i eth0 -s /etc/host-lease
         '')
       ];
+      environment.etc."replies.py".source = ./cvcd-router0-replies.py;
       environment.etc."discovery.py".source = ./cvcd-router0-discovery.py;
       environment.etc."host-lease".source = pkgs.writeShellScript "host-lease" ''
         set -eu
@@ -315,6 +316,9 @@ in
             public_addresses[cpe] = public
             router.fail(f"ip netns exec {cpe} nc -6 -z -w 2 -s 2001:db8:ffff::1 {public} 8081")
 
+    with subtest("UDP replies must arrive through the public mapping the client used"):
+        router.succeed(f"python3 /etc/replies.py {client.ip} {public_addresses['cpe1']} {public_addresses['cpe2']}")
+
     with subtest("APs reach both PPPs with their own translated subnet, not other LANs"):
         for n in tables:
             ns = f"host{n}"
@@ -368,6 +372,12 @@ in
         router.succeed("ip -6 route replace table ${toString ipv6EcmpTable} default dev ppp-wan1 proto 196")
         wait(dual6)
         wait(fetch6(seen["cpe2"]) + " | grep -Fx cpe2")
+        # Keep active and every translation intact, remove only one client pair.
+        host1_net = clients6["host1"].network
+        router.succeed(f"nft 'delete element ip6 npt6 inside {{ ${uplinks.wan1.device} . {host1_net} }}'")
+        wait(fetch6(2, "host1"))
+        router.succeed("nft 'add element ip6 npt6 active { bogus }'")
+        wait("! nft list set ip6 npt6 active | grep -q bogus")
         router.succeed("nft flush chain ip6 mangle CM_DNPT", "nft flush chain ip6 mangle cm_out")
         wait(fetch6(seen["cpe1"]) + " | grep -Fx cpe1")
         assert router.succeed(npt_invocation) == npt_session
@@ -614,6 +624,11 @@ in
         router.fail(v6_default + " | grep -q .", "nft list chain ip6 mangle CM_DNPT",
                     "nft list chain ip6 mangle CM_SNPT",
                     f"ip -6 route show exact {client.network} proto 196 | grep -q .")
+
+    with subtest("Removing the IPv6 forwarding unit leaves host mode before filter removal"):
+        router.succeed("systemctl stop cm-ipv6-forwarding.service", "nft list chain ip6 npt6 forward")
+        for dev in ("all", "default", "enP4p65s0", "ppp-wan1", "ppp-wan2"):
+            router.succeed(f"grep -x 0 /proc/sys/net/ipv6/conf/{dev}/forwarding")
 
     with subtest("stopping the rollout restores the standalone WAN1 default"):
         router.succeed("systemctl stop cm-ecmp.timer")
