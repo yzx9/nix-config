@@ -1,10 +1,10 @@
 { pkgs, ... }:
 
 let
-  inherit (import ../_topology.nix) lan1 uplinks ipv6EcmpTable;
+  inherit (import ../_topology.nix) ipv6Subnets uplinks ipv6EcmpTable;
   links = pkgs.writeText "npt6.json" (
     builtins.toJSON {
-      inherit lan1;
+      subnets = ipv6Subnets;
       table = ipv6EcmpTable;
       upstreams = {
         ${uplinks.wan1.interface} = 254;
@@ -20,7 +20,7 @@ let
 in
 {
   systemd.services.cm-npt6 = {
-    description = "Track usable PPP delegations and advertise one stable LAN prefix";
+    description = "Track PPP delegations and advertise stable IPv6 prefixes on LAN1 and both access networks";
     wantedBy = [ "multi-user.target" ];
     after = [
       "systemd-networkd.service"

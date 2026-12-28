@@ -1,4 +1,4 @@
-"""Keep a stable LAN /64 while the two PPP delegations change independently."""
+"""Keep a stable /64 per downstream while the two PPP delegations change."""
 
 import json
 import os
@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Event
 
 config = json.loads(Path(sys.argv[1]).read_text())
-lan = config["lan1"]
+subnets = config["subnets"]
 table = str(config["table"])
 runtime = Path(os.environ["RUNTIME_DIRECTORY"])
 stopping = Event()
@@ -41,7 +41,21 @@ def local_prefix():
     network = IPv6Network(path.read_text().strip())
     if network.prefixlen != 64 or not network.subnet_of(IPv6Network("fd00::/8")):
         raise ValueError(f"Invalid LAN prefix in {path}")
-    return str(network)
+    return network
+
+
+def subnet(base, dev):
+    return IPv6Network((base.network_address + (subnets[dev] << 64), 64))
+
+
+def downstreams(base):
+    # Wait for link-local DAD on each port independently. Never gate APs on LAN1.
+    result = run("ip", "-j", "-6", "addr", "show", "scope", "link", "-tentative")
+    return {
+        link["ifname"]: subnet(base, link["ifname"])
+        for link in json.loads(result.stdout)
+        if link["ifname"] in subnets and "LOWER_UP" in link["flags"] and link["addr_info"]
+    }
 
 
 def upstream(dev, route_table):
@@ -89,36 +103,49 @@ def upstream(dev, route_table):
             print(f"{dev}: ignoring invalid delegation: {exc}", file=sys.stderr)
             continue
         if prefix.prefixlen <= 64 and prefix.subnet_of(IPv6Network("2000::/3")):
-            # Map just subnet zero; never claim the rest of a delegated /60.
-            return str(IPv6Network((prefix.network_address, 64))), gateway, link["Index"]
+            return prefix, gateway, link["Index"]
     return None
 
 
-def usable_links():
+def forwarding_plan(base):
+    inside = downstreams(base)
     links = {}
+    covered = set()
     for dev, route_table in config["upstreams"].items():
         try:
             link = upstream(dev, route_table)
         except (KeyError, TypeError, ValueError, AttributeError, subprocess.TimeoutExpired) as exc:
             print(f"{dev}: cannot read uplink state: {exc}", file=sys.stderr)
             continue
+        if not link:
+            continue
+        # All ECMP paths must cover every advertised subnet. If a lease shrinks,
+        # prefer the wider coverage, retaining subnet zero even with only a /64.
+        eligible = {lan for lan in inside if subnet(link[0], lan).subnet_of(link[0])}
+        if eligible > covered:
+            covered = eligible
+            links.clear()
+        if not eligible or eligible != covered:
+            continue
         # The ISP has previously returned the same prefix on both sessions.
-        if link and all(link[0] != other[0] for other in links.values()):
+        if not any(link[0].overlaps(other[0]) for other in links.values()):
             links[dev] = link
-    return links
+    return {lan: prefix for lan, prefix in inside.items() if lan in covered}, links
 
 
 def translations(inside, links):
     # ip6t_NPT is restricted to the mangle table. Replace only our chains;
     # do not flush other users' iptables-nft rules (notably Tailscale).
     lines = ["*mangle", ":CM_DNPT - [0:0]", ":CM_SNPT - [0:0]", "-F CM_DNPT", "-F CM_SNPT"]
-    for dev, (outside, _, _) in links.items():
-        lines.extend(
-            [
-                f"-A CM_DNPT -i {dev} -d {outside} -j DNPT --src-pfx {outside} --dst-pfx {inside}",
-                f"-A CM_SNPT -o {dev} -s {inside} -j SNPT --src-pfx {inside} --dst-pfx {outside}",
-            ]
-        )
+    for dev, (pd, _, _) in links.items():
+        for lan, local in inside.items():
+            outside = subnet(pd, lan)
+            lines.extend(
+                [
+                    f"-A CM_DNPT -i {dev} -d {outside} -j DNPT --src-pfx {outside} --dst-pfx {local}",
+                    f"-A CM_SNPT -o {dev} -s {local} -j SNPT --src-pfx {local} --dst-pfx {outside}",
+                ]
+            )
     run("ip6tables-nft-restore", "--noflush", data="\n".join([*lines, "COMMIT", ""]))
     # Translate before conntrack on ingress and after forwarding on egress.
     # Both directions then have the same internal tuple for stateful filtering.
@@ -139,7 +166,7 @@ add rule ip6 mangle cm_out jump CM_SNPT
 
 def apply(inside, links):
     print(f"{inside} via {links}", flush=True)
-    run("nft", "flush", "set", "ip6", "npt6", "active")
+    run("nft", "-f", "-", data="flush set ip6 npt6 active\nflush set ip6 npt6 inside\n")
     translations(inside, links)
     if not links:
         run("ip", "-6", "route", "flush", "table", table, "proto", "196", check=False)
@@ -149,20 +176,22 @@ def apply(inside, links):
         hops.extend(["nexthop", "via", gateway, "dev", dev, "weight", "1"])
     run("ip", "-6", "route", "replace", "table", table, "default", "proto", "196", *hops)
     devices = ", ".join(f'"{dev}"' for dev in links)
+    clients = ", ".join(f'"{dev}" . {prefix}' for dev, prefix in inside.items())
     run(
         "nft",
         "-f",
         "-",
         data=f"""
-flush set ip6 npt6 inside
-add element ip6 npt6 inside {{ {inside} }}
+add element ip6 npt6 inside {{ {clients} }}
 add element ip6 npt6 active {{ {devices} }}
 """,
     )
 
 
-def advertise(inside):
-    conf = runtime / "radvd.conf"
+def advertise(lan, inside):
+    # Separate lifetimes: unplugging one AP must not withdraw the other defaults.
+    conf = runtime / f"radvd-{lan}.conf"
+    pid = runtime / f"radvd-{lan}.pid"
     conf.write_text(f"""interface {lan} {{
     AdvSendAdvert on;
     AdvDefaultPreference low;
@@ -173,9 +202,7 @@ def advertise(inside):
     prefix {inside} {{ AdvOnLink on; AdvAutonomous on; }};
 }};
 """)
-    return subprocess.Popen(
-        ["radvd", "-n", "-m", "stderr", "-C", conf, "-p", runtime / "radvd.pid"]
-    )
+    return subprocess.Popen(["radvd", "-n", "-m", "stderr", "-C", conf, "-p", pid])
 
 
 def withdraw(ra):
@@ -217,12 +244,21 @@ def translation_state():
     ]
 
 
-def ready(inside, links, installed):
-    # A short LAN carrier flap can drop its route between polls. A live
-    # nftables reload also recreates the empty forwarding sets.
-    routes = run("ip", "-6", "route", "show", "exact", inside, "dev", lan, "proto", "196")
-    if not routes.stdout.strip():
-        return False
+def lan_routes(base, inside):
+    # Recheck after short carrier flaps even if the advertised set did not change.
+    routes = run("ip", "-j", "-6", "route", "show", "table", "main", "proto", "196")
+    current = {(r.get("dev"), r["dst"]) for r in json.loads(routes.stdout)}
+    for lan in subnets:
+        prefix = str(subnet(base, lan))
+        if (lan, prefix) in current:
+            if lan not in inside:
+                run("ip", "-6", "route", "del", prefix, "dev", lan, "proto", "196", check=False)
+        elif lan in inside:
+            run("ip", "-6", "route", "replace", prefix, "dev", lan, "proto", "196")
+
+
+def ready(links, installed):
+    # A live nftables reload recreates the empty forwarding sets.
     devices = ", ".join(f'"{dev}"' for dev in links)
     query = f"get element ip6 npt6 active {{ {devices} }}"
     return (
@@ -234,39 +270,47 @@ def ready(inside, links, installed):
 
 def main():
     signal.signal(signal.SIGTERM, lambda *_: stopping.set())
-    inside = local_prefix()
-    previous = installed = ra = None
+    base = local_prefix()
+    previous = installed = None
+    advertisers = {}
     try:
         while not stopping.is_set():
-            if ra is not None and ra.poll() is not None:
-                raise RuntimeError("radvd exited unexpectedly")
-            carrier = Path(f"/sys/class/net/{lan}/operstate")
-            links = (
-                usable_links() if carrier.exists() and carrier.read_text().strip() == "up" else {}
-            )
-            if previous != links or (links and not ready(inside, links, installed)):
-                if links:
-                    run("ip", "-6", "route", "replace", inside, "dev", lan, "proto", "196")
+            inside, links = forwarding_plan(base)
+            lan_routes(base, inside)
+            if previous != (inside, links) or (links and not ready(links, installed)):
                 apply(inside, links)
                 installed = translation_state() if links else None
                 if links and not installed:
                     raise RuntimeError("NPT chains missing after installation")
-                previous = links
-            if not links:
-                withdraw(ra)
-                ra = None
-            elif ra is None:
-                ra = advertise(inside)
+                previous = inside, links
+            for lan in advertisers.keys() - inside.keys():
+                withdraw(advertisers.pop(lan))
+            for lan, prefix in inside.items():
+                if lan not in advertisers or advertisers[lan].poll() is not None:
+                    advertisers[lan] = advertise(lan, prefix)
             stopping.wait(5)
     finally:
         # Close forwarding before waiting on radvd. A stalled child must not
         # prevent routing or translation cleanup, even after a partial reload.
         try:
             run("nft", "flush", "set", "ip6", "npt6", "active", check=False)
-            withdraw(ra)
+            for ra in advertisers.values():
+                withdraw(ra)
         finally:
             run("ip", "-6", "route", "flush", "table", table, "proto", "196", check=False)
-            run("ip", "-6", "route", "del", inside, "dev", lan, "proto", "196", check=False)
+            for lan in subnets:
+                run(
+                    "ip",
+                    "-6",
+                    "route",
+                    "del",
+                    str(subnet(base, lan)),
+                    "dev",
+                    lan,
+                    "proto",
+                    "196",
+                    check=False,
+                )
             run(
                 "nft",
                 "-f",

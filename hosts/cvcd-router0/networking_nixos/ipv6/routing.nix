@@ -1,14 +1,28 @@
 { lib, ... }:
 
 let
-  inherit (import ../_topology.nix) lan1 uplinks ipv6EcmpTable;
-  rule = priority: table: {
-    Family = "ipv6";
-    IncomingInterface = lan1;
-    To = "2000::/3";
-    Priority = priority;
-    Table = table;
-  };
+  inherit (import ../_topology.nix)
+    lan1
+    uplinks
+    ipv6EcmpTable
+    ipv6Subnets
+    ;
+  downstreamRules =
+    dev:
+    let
+      rule = priority: table: {
+        Family = "ipv6";
+        IncomingInterface = dev;
+        To = "2000::/3";
+        Priority = priority + 3 * ipv6Subnets.${dev};
+        Table = table;
+      };
+    in
+    [
+      ((rule 18110 254) // { FirewallMark = "512/1536"; })
+      ((rule 18111 uplinks.wan2.table) // { FirewallMark = "1024/1536"; })
+      (rule 18112 ipv6EcmpTable)
+    ];
 
   # PPP negotiation and IPCP belong to pppd. Never start DHCPv6 on the AP.
   pppNetworks = lib.mapAttrs' (
@@ -59,15 +73,18 @@ in
     "net.ipv6.fib_multipath_hash_policy" = 3;
     "net.ipv6.fib_multipath_hash_fields" = 3;
   };
-  systemd.network.networks = pppNetworks // {
-    "10-company" = {
-      networkConfig.IPv6AcceptRA = false;
-      # Keep the router's own traffic and the APs out of the ECMP table.
-      routingPolicyRules = [
-        ((rule 18110 254) // { FirewallMark = "512/1536"; })
-        ((rule 18111 uplinks.wan2.table) // { FirewallMark = "1024/1536"; })
-        (rule 18112 ipv6EcmpTable)
-      ];
-    };
-  };
+  systemd.network.networks =
+    pppNetworks
+    // {
+      "10-company" = {
+        networkConfig.IPv6AcceptRA = false;
+        routingPolicyRules = downstreamRules lan1;
+      };
+    }
+    // lib.mapAttrs' (
+      name: link:
+      lib.nameValuePair "10-mobile-${name}" {
+        routingPolicyRules = downstreamRules link.device;
+      }
+    ) uplinks;
 }

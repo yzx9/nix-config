@@ -83,9 +83,11 @@ detect the loss. This is not an Internet probe.
 
 ## Dual PPPoE IPv6 commissioning
 
-**Deploying this host advertises a default router on the entire company LAN**
-when at least one usable delegation exists. Obtain authorization before switching;
-low preference does not exclude clients using another IPv4 gateway. To keep only
+**Deployment advertises an IPv6 default router on the company LAN and both
+modem-side access networks** when the delegation covers their subnet IDs.
+The modems share these Ethernet segments, so they can also receive the RAs.
+Obtain authorization before switching; low preference does not exclude clients
+using another IPv4 gateway. To keep only
 router-side IPv6, rename `ipv6/npt.nix` to `ipv6/_npt.nix` before deployment.
 Discovery skips private modules; the IPv6 firewall continues to deny forwarding
 with no active uplinks in its set.
@@ -93,8 +95,8 @@ with no active uplinks in its set.
 Both peers negotiate IPv6CP and request DHCPv6-PD. Use a wired company SSH
 session; changing a peer's options causes a redial. Check that **both** IPv4
 defaults and the ECMP route recover. The router's IPv6 main default uses WAN1.
-IPv6 table 10002 is for WAN2 probes and return traffic; company IPv6 forwarding
-uses ECMP table 10060. These are independent of the IPv4 tables.
+IPv6 table 10002 is for WAN2 probes and return traffic; all three downstream
+networks use ECMP table 10060. These are independent of the IPv4 tables.
 
 ```sh
 ip -4 route show default
@@ -143,29 +145,46 @@ probe_pd ppp-wan1 '<address-in-WAN1-PD>'
 probe_pd ppp-wan2 '<address-in-WAN2-PD>'
 ```
 
-## LAN1 IPv6 and NPTv6
+## Downstream IPv6 and NPTv6
 
-`cm-npt6` persists a random ULA /64 in `/var/lib/cm-npt6/prefix`. Keep this
-file across reflashes to preserve the LAN prefix. Only LAN1 advertises it, via
-SLAAC with a low-preference default and no DNS options. No public prefix is
-stored in the host configuration. Devices may also create temporary addresses.
+`cm-npt6` keeps the existing LAN1 /64 in `/var/lib/cm-npt6/prefix`. Preserve
+this file across reflashes. The other /64s use the same random ULA Global ID.
+Each interface advertises only its own /64, with a low-preference default and
+no DNS options. USB never advertises. The physical modem ports send RA but do
+not accept upstream RA or request DHCPv6; those are tasks for the PPP links.
 
-Every five seconds the service checks PPP carrier, RA defaults and live networkd
+| Network | Interface | Subnet ID in ULA and each PD |
+| --- | --- | --- |
+| Company LAN1 | `enP4p65s0` | 0 |
+| Access 192.168.1.0/24 | `enP3p49s0` | 1 |
+| Access 192.168.2.0/24 | `end0` | 2 |
+
+A /60 covers all three IDs. If a PD shrinks, only uplinks covering the largest
+set of live downstreams participate in ECMP. With only a /64, LAN1 keeps subnet
+zero and the APs receive no default. The firewall pairs each ULA with its ingress
+interface and does not route IPv6 between the three downstream networks.
+
+Every five seconds the service checks carrier, RA defaults and live networkd
 leases. It repairs missing ECMP hops and changes to its own translation chains,
-not a missing upstream RA default. It maps the ULA to subnet zero of each
-distinct preferred PD using Linux SNPT/DNPT. With a /64, checksum adjustment can change part of the host ID. ECMP
+not a missing upstream RA default. Linux SNPT/DNPT maps each ULA /64 to its
+matching public /64. Checksum adjustment can change part of the host ID. ECMP
 hashes the internal source and destination, not ports or flow labels. Renumbering
 or changing the set of available paths can break established connections. Losing
 both paths withdraws the default router; this is not a remote Internet probe.
 
 New inbound connections are blocked. Any future exception must match the
 translated internal address and service. Return marks select the ingress WAN.
-Verify a client has a ULA and default via LAN1, then make IPv6 requests to
-multiple destinations and check the counters:
+On each network, verify a client has a ULA and a default via the local R6S
+link-local address. Make IPv6 requests to multiple destinations and check the
+per-subnet counters on both WANs:
 
 ```sh
 systemctl status cm-npt6
+ip -6 route show table main proto 196
 ip -6 route show table 10060
+for dev in enP4p65s0 enP3p49s0 end0; do
+  grep -H Icmp6OutRouterAdvertisements /proc/net/dev_snmp6/"$dev"
+done
 sudo nft list table ip6 npt6
 sudo nft list chain ip6 mangle CM_SNPT
 sudo nft list chain ip6 mangle CM_DNPT

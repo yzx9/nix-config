@@ -27,9 +27,16 @@ let
       priority = 18103;
     };
   };
+  lan1 = "enP4p65s0";
 in
 {
-  lan1 = "enP4p65s0";
+  inherit lan1;
+  # Use the same subnet ID in the persistent ULA and each delegated prefix.
+  ipv6Subnets = {
+    ${lan1} = 0;
+    ${uplinks.wan1.device} = 1;
+    ${uplinks.wan2.device} = 2;
+  };
   lan2 = "company-usb";
   lanAddress = "10.6.141.254";
   usbAddress = "10.6.141.253";

@@ -120,6 +120,7 @@ in
             ip link add "$2" type veth peer name router netns "$switch"
             ip -n "$switch" link add host type veth peer name eth0 netns "$host"
             ip -n "$host" link set lo up
+            ip netns exec "$host" ${pkgs.procps}/bin/sysctl -qw net.ipv6.conf.eth0.router_solicitations=0
             ip -n "$host" link set eth0 up
             # Count arrivals even if a reply would be blocked on the way back.
             ip netns exec "$host" nft -f - <<'EOF'
@@ -251,7 +252,7 @@ in
         router.succeed("systemctl is-active cm-ecmp.timer")
         for device in ("${uplinks.wan1.device}", "${uplinks.wan2.device}"):
             wait(f"ip -4 -o addr show dev {device} | grep -w inet")
-            assert not router.succeed(f"ip -6 -o addr show dev {device} scope link").strip()
+            wait(f"ip -6 -o addr show dev {device} scope link -tentative | grep -w inet6")
         wait(both)
         router.fail(default + " | grep -F 'via 192.168.1.1'")
         for n, table in tables.items():
@@ -272,25 +273,27 @@ in
         wait(probe + " --interface ppp-wan2 | grep -Fx cpe2")
         wait(probe + " | grep -Fx cpe1")
 
-    with subtest("LAN1 advertises only the stable ULA for passive SLAAC"):
+    with subtest("Passive SLAAC clients learn distinct /64s and only their own gateway"):
         v6_default = "ip -6 -o route show table ${toString ipv6EcmpTable} default proto 196"
         dual6 = v6_default + " | grep -w ppp-wan1 | grep -w ppp-wan2"
         wait(dual6)
-        addr = "ip -n client -6 -o addr show dev eth0 scope global dynamic -tentative"
-        wait(addr + " | grep -w inet6")
-        client = IPv6Interface(router.succeed(addr).split()[3])
-        assert client.network.subnet_of(IPv6Network("fd00::/8")), client
-        assert client.network.prefixlen == 64
-        assert len(router.succeed(addr).splitlines()) == 1
-        lan = router.succeed("ip -6 -o addr show dev enP4p65s0 scope link -tentative").split()[3].split('/')[0]
-        wait(f"ip -n client -6 route show default proto ra | grep -Fw 'via {lan} dev eth0'")
+        clients6 = {}
+        for ns, dev in (("client", "enP4p65s0"), ("host1", "${uplinks.wan1.device}"), ("host2", "${uplinks.wan2.device}")):
+            addr = f"ip -n {ns} -6 -o addr show dev eth0 scope global dynamic -tentative"
+            wait(addr + " | grep -w inet6")
+            addresses = router.succeed(addr).splitlines()
+            assert len(addresses) == 1, addresses
+            address = IPv6Interface(addresses[0].split()[3])
+            assert address.network.subnet_of(IPv6Network("fd00::/8")) and address.network.prefixlen == 64
+            clients6[ns] = address
+            gateway = router.succeed(f"ip -6 -o addr show dev {dev} scope link -tentative").split()[3].split('/')[0]
+            wait(f"ip -n {ns} -6 route show default proto ra | grep -Fw 'via {gateway} dev eth0'")
+        assert len({addr.network for addr in clients6.values()}) == 3, clients6
+        client = clients6["client"]
         router.succeed("ip netns exec company nft list chain bridge paths check | grep -w 'counter packets 0'")
-        for ns in ("host1", "host2"):
-            assert not router.succeed(f"ip -n {ns} -6 -o addr show scope global").strip()
-            assert not router.succeed(f"ip -n {ns} -6 route show default").strip()
 
-    def fetch6(host):
-        return (f"ip netns exec client curl -g6fsS --noproxy '*' --max-time 3 --interface {client.ip} "
+    def fetch6(host, origin="client"):
+        return (f"ip netns exec {origin} curl -g6fsS --noproxy '*' --max-time 3 --interface {clients6[origin].ip} "
                 f"'http://[2001:db8:ffff::{host}]:8082/who'")
 
     with subtest("Both ACs see their own translated source, not the ULA, and cannot initiate TCP"):
@@ -311,6 +314,41 @@ in
             assert IPv6Interface(public).ip in IPv6Network(pd + "/64"), public
             public_addresses[cpe] = public
             router.fail(f"ip netns exec {cpe} nc -6 -z -w 2 -s 2001:db8:ffff::1 {public} 8081")
+
+    with subtest("APs reach both PPPs with their own translated subnet, not other LANs"):
+        for n in tables:
+            ns = f"host{n}"
+            paths = set()
+            for host in range(2, 50):
+                cpe = router.succeed(fetch6(host, ns)).strip()
+                assert cpe in public_addresses, cpe
+                if cpe not in paths:
+                    public = router.succeed(f"grep 'GET /who' /run/{cpe}/http6.log | tail -1").split()[0]
+                    base = IPv6Interface(public_addresses[cpe] + "/64").network.network_address
+                    subnet_id = int(clients6[ns].network.network_address) - int(client.network.network_address)
+                    assert IPv6Interface(public).ip in IPv6Network((base + subnet_id, 64)), public
+                    paths.add(cpe)
+                if len(paths) == 2:
+                    break
+            assert len(paths) == 2, (ns, paths)
+        for origin, source in clients6.items():
+            for target, dest in clients6.items():
+                if origin != target:
+                    router.fail(f"ip netns exec {origin} ping -6 -I {source.ip} -c 1 -W 1 {dest.ip}")
+
+    with subtest("An address from the wrong downstream cannot reach either ISP"):
+        # Check arrival, not just ping failure: replies would route to the other LAN.
+        target = "2001:db8:ffff::abcd"
+        for cpe in public_addresses:
+            router.succeed(f"ip netns exec {cpe} nft 'add table ip6 check6; "
+                           "add chain ip6 check6 input { type filter hook input priority filter; }; "
+                           f"add rule ip6 check6 input ip6 daddr {target} icmpv6 type echo-request counter'")
+        wrong = client.network.network_address + 42
+        router.succeed(f"ip -n host1 -6 addr add {wrong}/128 dev eth0 nodad")
+        router.fail(f"ip netns exec host1 ping -6 -I {wrong} -c 1 -W 1 {target}")
+        router.succeed(f"ip -n host1 -6 addr del {wrong}/128 dev eth0")
+        for cpe in public_addresses:
+            router.succeed(f"ip netns exec {cpe} nft list chain ip6 check6 input | grep -w 'counter packets 0'")
 
     with subtest("An explicitly admitted inbound flow returns on its original WAN, not the ECMP choice"):
         router.succeed(f"nft add rule ip6 npt6 forward ip6 daddr {client.ip} tcp dport 8081 accept")
@@ -389,7 +427,8 @@ in
             router.fail(f"systemctl is-active pppd-wan{n}.service",
                         f"ip -4 route show table {tables[n]} default 2>/dev/null | grep -q .")
             only_path(other)
-            wait(fetch6(seen[f"cpe{n}"]) + f" | grep -Fx {other}")
+            for ns in clients6:
+                wait(fetch6(seen[f"cpe{n}"], ns) + f" | grep -Fx {other}")
             if n == 1:
                 # No WAN1 fallback in main: traffic requires the repaired table.
                 wait(v6_default + " | grep -w ppp-wan2 | grep -v ppp-wan1")
@@ -444,7 +483,8 @@ in
 
     with subtest("Loss of both upstreams withdraws the router, not the client's ULA"):
         router.succeed("systemctl stop pppd-wan1 pppd-wan2")
-        wait("! ip -n client -6 route show default proto ra | grep -q .")
+        for ns in clients6:
+            wait(f"! ip -n {ns} -6 route show default proto ra | grep -q .")
         wait("! " + v6_default + " | grep -q .")
         router.succeed(f"ip -n client -6 addr show dev eth0 | grep -F '{client.ip}/64'",
                        "systemctl restart cm-npt6", "systemctl start pppd-wan1 pppd-wan2")
@@ -533,6 +573,8 @@ in
         router.succeed("ping -c 1 -W 2 10.6.18.165")
         router.succeed("ip -n company link set lan1 down")
         wait("ip route get 10.6.18.165 | grep -w company-usb")
+        wait(f"! ip -6 route show exact {client.network} proto 196 | grep -q .")
+        wait(fetch6(2, "host2") + " | grep -Fx cpe2")
         assert router.succeed(fetch("client2", 42)).strip() == "cpe2"
         router.succeed("ip -n company link set usb down")
         wait("! ip route get 10.6.18.165")
@@ -549,7 +591,8 @@ in
         wait(dual6)
         wait(fetch6(2))
         router.succeed("systemctl stop cm-npt6")
-        wait("! ip -n client -6 route show default proto ra | grep -q .")
+        for ns in clients6:
+            wait(f"! ip -n {ns} -6 route show default proto ra | grep -q .")
         router.fail("nft list chain ip6 mangle CM_DNPT", "nft list chain ip6 mangle CM_SNPT")
         for n, pd in ((1, "${delegated}"), (2, "${renewedPrefix}")):
             dev = f"ppp-wan{n}"
@@ -563,7 +606,7 @@ in
         wait(dual6)
         wait(fetch6(2))
         # Signal the supervisor directly: systemctl stop also sends SIGCONT.
-        router.succeed("kill -STOP $(cat /run/cm-npt6/radvd.pid)",
+        router.succeed("kill -STOP $(cat /run/cm-npt6/radvd-enP4p65s0.pid)",
                        "kill -TERM $(systemctl show -p MainPID --value cm-npt6)")
         wait("! nft list set ip6 npt6 active | grep -q ppp-wan")
         wait("systemctl show cm-npt6 -p ActiveState --value | grep -x inactive")

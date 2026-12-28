@@ -23,7 +23,7 @@ in
         DHCP = "no";
         DHCPServer = true;
         IPv6AcceptRA = false;
-        LinkLocalAddressing = "no";
+        LinkLocalAddressing = "ipv6";
         IgnoreCarrierLoss = false;
       };
       dhcpServerConfig = {
