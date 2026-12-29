@@ -86,18 +86,16 @@ lib.mkMerge [
       settings = {
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
-        "yzx9-pie-lan".HostName = "10.6.141.239";
         "yzx9-r6s-lan".HostName = "10.6.141.236";
 
         "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";
         "cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
       }
-      // (lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-pie" "yzx9-r6s" "cvcd-router0" ] (HostName: {
+      // (lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] (HostName: {
         inherit HostName;
       }))
       // (mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ])
       // (mkSettingsForLegacyHosts [ "yzx9-mbp" ] [ ])
-      // (mkSettingsForLegacyHosts [ "yzx9-pie" ] [ "lan" ])
       // (mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ]);
     };
   })

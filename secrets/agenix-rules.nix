@@ -13,7 +13,6 @@ let
       builtins.head match;
 
   system_yzx9-mbp = recipient "system/yzx9-mbp";
-  system_yzx9-pie = recipient "system/yzx9-pie";
   system_yzx9-r6s = recipient "system/yzx9-r6s";
   system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
   system_yzx9-ws = recipient "system/yzx9-ws";
@@ -24,11 +23,9 @@ let
     system_yzx9-ws
     system_yzx9-r6s
     system_yzx9-rpi5
-    # system_yzx9-pie
   ];
 
   user_yzx9-mbp = recipient "user/yzx9-mbp";
-  user_yzx9-pie = recipient "user/yzx9-pie";
   user_yzx9-r6s = recipient "user/yzx9-r6s";
   user_yzx9-rpi5 = recipient "user/yzx9-rpi5";
   user_yzx9-ws = recipient "user/yzx9-ws";
@@ -37,7 +34,6 @@ let
     user_yzx9-mbp
     user_yzx9-r6s
     user_yzx9-rpi5
-    # user_yzx9-pie
   ];
 
   rescue = recipient "rescue";

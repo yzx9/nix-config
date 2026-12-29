@@ -53,8 +53,6 @@ jobs:
         conf:
           - os: ubuntu-24.04-arm
             host: yzx9-rpi5
-          - os: ubuntu-24.04-arm
-            host: yzx9-pie
 
     runs-on: ${{ matrix.conf.os }}
 
