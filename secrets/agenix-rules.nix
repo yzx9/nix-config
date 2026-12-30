@@ -50,17 +50,11 @@ in
   "atuin-sync-address.age".publicKeys = personal;
   "atuin-session.age".publicKeys = personal;
   "atuin-key.age".publicKeys = personal;
-  "backup-passphrase.age".publicKeys = personal;
   "dot-oauth.age".publicKeys = [
     system_yzx9-r6s
     rescue
   ];
-  "freshrss-pwd.age".publicKeys = personal;
-  "frpc.toml.age".publicKeys = personal;
-  "lab-account.age".publicKeys = personal;
   "llm-api-keys.age".publicKeys = personal;
-  "radicale-auth.age".publicKeys = personal;
-  "readeck-env.age".publicKeys = personal;
   "ssh-config.age".publicKeys = personal;
   "xray.json.age".publicKeys = personal;
   "xray_darwin.json.age".publicKeys = personal;
@@ -68,6 +62,14 @@ in
 
   # mbp only
   "id-builder.age".publicKeys = trusted ++ [ system_yzx9-mbp ];
+
+  # rpi5 only
+  "backup-passphrase.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+  "freshrss-pwd.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+  "frpc.toml.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+  "lab-account.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+  "radicale-auth.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+  "readeck-env.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
 
   # cvcd-router0 only
   "pppoe-wan1.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
