@@ -43,7 +43,6 @@ let
   trusted = [
     user_yzx9-mbp
     user_yzx9-ws
-    system_yzx9-mbp
     rescue
   ];
 in
@@ -67,6 +66,10 @@ in
   "xray_darwin.json.age".publicKeys = personal;
   "xray_linux.json.age".publicKeys = personal;
 
+  # mbp only
+  "id-builder.age".publicKeys = trusted ++ [ system_yzx9-mbp ];
+
+  # cvcd-router0 only
   "pppoe-wan1.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
   "pppoe-wan2.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
 
@@ -75,5 +78,4 @@ in
   "id-github.age".publicKeys = trusted;
   "id-auth.age".publicKeys = trusted;
   "id-auth-legacy.age".publicKeys = trusted;
-  "id-builder.age".publicKeys = trusted;
 }
