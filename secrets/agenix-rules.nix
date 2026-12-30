@@ -16,14 +16,14 @@ let
   system_yzx9-r6s = recipient "system/yzx9-r6s";
   system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
   system_yzx9-ws = recipient "system/yzx9-ws";
-  # Dedicated recipient: do not include the shared router in all_keys.
-  system_cvcd-router0 = recipient "system/cvcd-router0";
   systems_personal = [
     system_yzx9-mbp
     system_yzx9-ws
     system_yzx9-r6s
     system_yzx9-rpi5
   ];
+
+  system_cvcd-router0 = recipient "system/cvcd-router0";
 
   user_yzx9-mbp = recipient "user/yzx9-mbp";
   user_yzx9-r6s = recipient "user/yzx9-r6s";
@@ -50,10 +50,6 @@ in
   "atuin-sync-address.age".publicKeys = personal;
   "atuin-session.age".publicKeys = personal;
   "atuin-key.age".publicKeys = personal;
-  "dot-oauth.age".publicKeys = [
-    system_yzx9-r6s
-    rescue
-  ];
   "llm-api-keys.age".publicKeys = personal;
   "ssh-config.age".publicKeys = personal;
   "xray.json.age".publicKeys = personal;
@@ -70,6 +66,9 @@ in
   "lab-account.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
   "radicale-auth.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
   "readeck-env.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
+
+  # r6s only
+  "dot-oauth.age".publicKeys = trusted ++ [ system_yzx9-r6s ];
 
   # cvcd-router0 only
   "pppoe-wan1.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
