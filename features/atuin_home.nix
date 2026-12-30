@@ -6,7 +6,7 @@
 }:
 
 lib.mkIf config.host.traits.personal {
-  age.secrets = {
+  age.secrets = lib.mkIf config.programs.atuin.enable {
     "atuin-sync-address".file = ../secrets/atuin-sync-address.age;
 
     # NOTE: Both the session and key file must not have a trailing newline or

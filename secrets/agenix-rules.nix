@@ -63,7 +63,6 @@ in
   "radicale-auth.age".publicKeys = personal;
   "readeck-env.age".publicKeys = personal;
   "ssh-config.age".publicKeys = personal;
-  "vikunja-env.age".publicKeys = personal;
   "xray.json.age".publicKeys = personal;
   "xray_darwin.json.age".publicKeys = personal;
   "xray_linux.json.age".publicKeys = personal;

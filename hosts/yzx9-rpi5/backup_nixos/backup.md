@@ -13,7 +13,7 @@ Trilium backup subdir ───────────────────�
 
 - Covered: FreshRSS data dir (SQLite is excluded, a consistent export runs
   first) and Trilium's `backup/` subdir only.
-- NOT covered: Radicale collections, Readeck, Vikunja, MariaDB, PostgreSQL
+- NOT covered: Radicale collections, Readeck, MariaDB, PostgreSQL
   (Atuin), system config. The Borg job has a matching TODO.
 - Neither job sends failure notifications yet — check `journalctl` (see
   "Monitoring"). This is the biggest known gap.
