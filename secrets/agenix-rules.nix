@@ -12,24 +12,31 @@ let
     else
       builtins.head match;
 
+  unique = xs: builtins.attrNames (builtins.groupBy (x: x) xs);
+
+  genPublicKeysWithTrusted =
+    names: consumers:
+    let
+      value.publicKeys = unique (trusted ++ consumers);
+    in
+    builtins.listToAttrs (map (name: { inherit name value; }) names);
+
   system_yzx9-mbp = recipient "system/yzx9-mbp";
   system_yzx9-r6s = recipient "system/yzx9-r6s";
   system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
   system_yzx9-ws = recipient "system/yzx9-ws";
-  systems_personal = [
+  systems = [
     system_yzx9-mbp
     system_yzx9-ws
     system_yzx9-r6s
     system_yzx9-rpi5
   ];
 
-  system_cvcd-router0 = recipient "system/cvcd-router0";
-
   user_yzx9-mbp = recipient "user/yzx9-mbp";
   user_yzx9-r6s = recipient "user/yzx9-r6s";
   user_yzx9-rpi5 = recipient "user/yzx9-rpi5";
   user_yzx9-ws = recipient "user/yzx9-ws";
-  users_personal = [
+  users = [
     user_yzx9-ws
     user_yzx9-mbp
     user_yzx9-r6s
@@ -38,45 +45,60 @@ let
 
   rescue = recipient "rescue";
 
-  personal = systems_personal ++ users_personal ++ [ rescue ];
-
   trusted = [
     user_yzx9-mbp
     user_yzx9-ws
     rescue
   ];
 in
-{
-  "atuin-sync-address.age".publicKeys = personal;
-  "atuin-session.age".publicKeys = personal;
-  "atuin-key.age".publicKeys = personal;
-  "llm-api-keys.age".publicKeys = personal;
-  "ssh-config.age".publicKeys = personal;
-  "xray.json.age".publicKeys = personal;
-  "xray_darwin.json.age".publicKeys = personal;
-  "xray_linux.json.age".publicKeys = personal;
-
-  # mbp only
-  "id-builder.age".publicKeys = trusted ++ [ system_yzx9-mbp ];
-
-  # rpi5 only
-  "backup-passphrase.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-  "freshrss-pwd.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-  "frpc.toml.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-  "lab-account.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-  "radicale-auth.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-  "readeck-env.age".publicKeys = trusted ++ [ system_yzx9-rpi5 ];
-
-  # r6s only
-  "dot-oauth.age".publicKeys = trusted ++ [ system_yzx9-r6s ];
-
-  # cvcd-router0 only
-  "pppoe-wan1.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
-  "pppoe-wan2.age".publicKeys = trusted ++ [ system_cvcd-router0 ];
-
-  # trusted only
-  "id-git.age".publicKeys = trusted;
-  "id-github.age".publicKeys = trusted;
-  "id-auth.age".publicKeys = trusted;
-  "id-auth-legacy.age".publicKeys = trusted;
-}
+genPublicKeysWithTrusted [
+  "atuin-sync-address.age"
+  "atuin-session.age"
+  "atuin-key.age"
+  "ssh-config.age"
+  "xray.json.age"
+  "xray_darwin.json.age"
+  "xray_linux.json.age"
+] (systems ++ users)
+//
+  genPublicKeysWithTrusted
+    [ "llm-api-keys.age" ]
+    [
+      user_yzx9-mbp
+      user_yzx9-ws
+      system_yzx9-rpi5
+    ]
+# mbp only
+// genPublicKeysWithTrusted [ "id-builder.age" ] [ system_yzx9-mbp ]
+# rpi5 only
+//
+  genPublicKeysWithTrusted
+    [
+      "backup-passphrase.age"
+      "freshrss-pwd.age"
+      "frpc.toml.age"
+      "lab-account.age"
+      "radicale-auth.age"
+      "readeck-env.age"
+    ]
+    [ system_yzx9-rpi5 ]
+# r6s only
+// genPublicKeysWithTrusted [ "dot-oauth.age" ] [ system_yzx9-r6s ]
+# cvcd-router0 only
+//
+  genPublicKeysWithTrusted
+    [
+      "pppoe-wan1.age"
+      "pppoe-wan2.age"
+    ]
+    [ (recipient "system/cvcd-router0") ]
+# trusted only
+//
+  genPublicKeysWithTrusted
+    [
+      "id-git.age"
+      "id-github.age"
+      "id-auth.age"
+      "id-auth-legacy.age"
+    ]
+    [ ]
