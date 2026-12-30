@@ -14,7 +14,7 @@ nix build .#PACKAGE
 
 ## Adding a host
 
-General way:
+Choose a name from the [host naming guide](hosts/README.md) before creating the configuration.
 
 1. Create `hosts/$(hostname)/default.nix` and pass `dir = ./.;` to the host constructor.
    `hosts/default.nix` registers each direct child directory with a `default.nix` entry point.
