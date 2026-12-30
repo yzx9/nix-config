@@ -10,9 +10,6 @@ inputs.self.lib.mkNixosConfiguration {
     hostname = "sirocco";
     system = "x86_64-linux";
     user = user_yzx9;
-
-    # Enable personal services only after provisioning the user's age identity.
-    traits.personal = false;
   };
 
   host =

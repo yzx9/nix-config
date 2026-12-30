@@ -84,19 +84,23 @@ lib.mkMerge [
       includes = lib.optional config.host.traits.personal config.age.secrets.ssh-config.path;
 
       settings = {
+        "sirocco-lan".HostName = "10.6.141.237";
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
         "yzx9-r6s-lan".HostName = "10.6.141.236";
 
+        # proxy jump
         "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";
-        "cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
+        "sirocco-frp cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
       }
-      // (lib.genAttrs [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] (HostName: {
+      # tailscale
+      // lib.genAttrs [ "sirocco" "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] (HostName: {
         inherit HostName;
-      }))
-      // (mkSettingsForHosts [ "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ])
-      // (mkSettingsForLegacyHosts [ "yzx9-mbp" ] [ ])
-      // (mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ]);
+      })
+      # settings
+      // mkSettingsForHosts [ "sirocco" "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ]
+      // mkSettingsForLegacyHosts [ "yzx9-mbp" ] [ ]
+      // mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ];
     };
   })
 

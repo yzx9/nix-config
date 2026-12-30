@@ -94,8 +94,8 @@
       environment = [
         "$defaults"
 
-        "yzx9-ws is my personal development workstation. cvcd-gpu0 and cvcd-gpu1 are shared, non-production research \
-and GPU computing servers. These three named SSH destinations are trusted for task-related development, research, \
+        "yzx9-ws and sirocco is my personal development workstation. cvcd-gpu0 and cvcd-gpu1 are shared, non-production research \
+and GPU computing servers. These four named SSH destinations are trusted for task-related development, research, \
 experimentation, and troubleshooting under my authorized user account. Trust applies to these specific SSH \
 destinations and does not extend to other hosts reachable through them, other users' accounts, or shared workloads."
       ];
@@ -106,13 +106,6 @@ destinations and does not extend to other hosts reachable through them, other us
         "Allow bidirectional transfer of task-related files and data between the machine running Claude Code and the \
 three trusted SSH hosts, as well as between those hosts, using SSH, SCP, SFTP, or rsync. This exception does not \
 override protections for credentials, secrets, or destructive operations."
-        #         "Allow routine SSH operations on yzx9-ws, cvcd-gpu0, and cvcd-gpu1, including inspecting system status, \
-        # reading and editing project files, building software, running tests, and launching or stopping task-owned experiments \
-        # within my authorized workspace. Allow bidirectional transfer of task-related source code, datasets, build artifacts, \
-        # logs, and experiment results between localhost and these three hosts using SSH, SCP, SFTP, or rsync, provided the \
-        # data is authorized for the destination. These exceptions do not override protections against destructive operations, \
-        # credential access, privilege escalation, production access, unauthorized data disclosure, or modifications to shared \
-        # infrastructure and other users' workloads."
       ];
     };
 
