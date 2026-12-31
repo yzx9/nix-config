@@ -7,7 +7,7 @@ inputs.self.lib.mkNixosConfiguration {
   dir = ./.;
 
   config.host = {
-    hostname = "yzx9-ws";
+    hostname = "buran";
     system = "x86_64-linux";
     user = user_yzx9;
 

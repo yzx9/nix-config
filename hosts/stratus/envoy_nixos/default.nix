@@ -56,7 +56,7 @@ lib.mkIf (servers != { }) {
     after = [ "tailscaled.service" ];
     restartTriggers = lib.optional hasDot secret;
     preStart = ''
-      # Pin yzx9-ws by stable node ID. Never fall back to a DNS lookup.
+      # Pin buran by stable node ID. Never fall back to a DNS lookup.
       addresses="$(${lib.getExe ts.package} status --json | ${lib.getExe pkgs.jq} -er \
         --arg peer npt7wdzEt521CNTRL -f ${./_addresses.jq})"
       read -r local_ip peer_ip <<< "$addresses"

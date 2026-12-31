@@ -49,7 +49,7 @@ def get_ssh_target(ta) -> str | None:
     if target is None:
         return None
 
-    # strip common ssh config prefixes that some users use to group hosts, e.g. "yzx9-ws"
+    # strip common ssh config prefixes that some users use to group hosts, e.g. "cvcd-gpu0"
     for prefix in ("yzx9-", "cvcd-"):
         if target.startswith(prefix):
             target = target[len(prefix) :]

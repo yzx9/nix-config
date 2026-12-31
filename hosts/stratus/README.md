@@ -1,7 +1,7 @@
 # MCP Hub
 
 Envoy serves Streamable HTTP at `http://stratus:30694/mcp` on the Tailscale IPv4 address.
-Only `yzx9-ws` is allowed. **Any process on that machine can use the granted write tools.**
+Only `buran` is allowed. **Any process on that machine can use the granted write tools.**
 Keep the tailnet policy restricted and bypass HTTP proxies for `stratus`.
 
 `envoy.service` resolves both IPv4 addresses at startup using the workstation's stable Tailscale

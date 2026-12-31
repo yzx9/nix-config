@@ -94,7 +94,7 @@
       environment = [
         "$defaults"
 
-        "yzx9-ws and sirocco is my personal development workstation. cvcd-gpu0 and cvcd-gpu1 are shared, non-production research \
+        "buran and sirocco are my personal development workstations. cvcd-gpu0 and cvcd-gpu1 are shared, non-production research \
 and GPU computing servers. These four named SSH destinations are trusted for task-related development, research, \
 experimentation, and troubleshooting under my authorized user account. Trust applies to these specific SSH \
 destinations and does not extend to other hosts reachable through them, other users' accounts, or shared workloads."

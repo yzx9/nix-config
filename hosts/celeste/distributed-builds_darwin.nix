@@ -42,7 +42,7 @@
       # Will be used to call "ssh builder" to connect to the builder machine.
       # The details of the connection (user, port, url etc.)
       # are taken from your "~/.ssh/config" file.
-      hostName = "yzx9-ws";
+      hostName = "buran";
       sshUser = "nix-ssh";
       sshKey = config.age.secrets.id-builder.path;
       protocol = "ssh-ng";

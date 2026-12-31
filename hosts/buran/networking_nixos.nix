@@ -18,7 +18,7 @@ in
           ip saddr ${labSegment} tcp dport { ${toString publishedLabPort}, 15932, 30202 } accept
         '';
 
-        # Let Docker filter bridge traffic without turning ws into a router
+        # Let Docker filter bridge traffic without turning buran into a router
         # between unrelated interfaces. NixOS already accepts DNAT and replies.
         filterForward = true;
         extraForwardRules = ''

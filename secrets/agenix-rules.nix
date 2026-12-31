@@ -24,8 +24,8 @@ let
   system_celeste = recipient "celeste_system";
   user_celeste = recipient "celeste_user";
 
-  system_yzx9-ws = recipient "yzx9-ws_system";
-  user_yzx9-ws = recipient "yzx9-ws_user";
+  system_buran = recipient "buran_system";
+  user_buran = recipient "buran_user";
   system_sirocco = recipient "sirocco_system";
   user_sirocco = recipient "sirocco_user";
 
@@ -38,7 +38,7 @@ let
 
   trusted = [
     user_celeste
-    user_yzx9-ws
+    user_buran
     rescue
   ];
 in
@@ -56,8 +56,8 @@ genPublicKeysWithTrusted
     system_celeste
     user_celeste
 
-    system_yzx9-ws
-    user_yzx9-ws
+    system_buran
+    user_buran
     system_sirocco
     user_sirocco
 
@@ -81,8 +81,8 @@ genPublicKeysWithTrusted
       system_celeste
       user_celeste
 
-      system_yzx9-ws
-      user_yzx9-ws
+      system_buran
+      user_buran
       system_sirocco
       user_sirocco
 
@@ -96,7 +96,7 @@ genPublicKeysWithTrusted
     [ "llm-api-keys.age" ]
     [
       user_celeste
-      user_yzx9-ws
+      user_buran
       system_cirrus
     ]
 # celeste only

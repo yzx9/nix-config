@@ -57,6 +57,7 @@ in
   services.github-runners.nex-1 = {
     enable = true;
     url = "https://github.com/yzx9/nex";
+    # Keep the existing GitHub registration; renaming it requires a fresh token.
     name = "yzx9-ws-nex-1";
     extraLabels = [ "deploy" ];
 
