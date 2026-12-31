@@ -21,28 +21,28 @@ let
     in
     builtins.listToAttrs (map (name: { inherit name value; }) names);
 
+  system_celeste = recipient "system/celeste";
   system_sirocco = recipient "system/sirocco";
-  system_yzx9-mbp = recipient "system/yzx9-mbp";
   system_yzx9-r6s = recipient "system/yzx9-r6s";
   system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
   system_yzx9-ws = recipient "system/yzx9-ws";
   systems = [
+    system_celeste
     system_sirocco
-    system_yzx9-mbp
     system_yzx9-ws
     system_yzx9-r6s
     system_yzx9-rpi5
   ];
 
+  user_celeste = recipient "user/celeste";
   user_sirocco = recipient "user/sirocco";
-  user_yzx9-mbp = recipient "user/yzx9-mbp";
   user_yzx9-r6s = recipient "user/yzx9-r6s";
   user_yzx9-rpi5 = recipient "user/yzx9-rpi5";
   user_yzx9-ws = recipient "user/yzx9-ws";
   users = [
+    user_celeste
     user_sirocco
     user_yzx9-ws
-    user_yzx9-mbp
     user_yzx9-r6s
     user_yzx9-rpi5
   ];
@@ -50,7 +50,7 @@ let
   rescue = recipient "rescue";
 
   trusted = [
-    user_yzx9-mbp
+    user_celeste
     user_yzx9-ws
     rescue
   ];
@@ -68,12 +68,12 @@ genPublicKeysWithTrusted [
   genPublicKeysWithTrusted
     [ "llm-api-keys.age" ]
     [
-      user_yzx9-mbp
+      user_celeste
       user_yzx9-ws
       system_yzx9-rpi5
     ]
-# mbp only
-// genPublicKeysWithTrusted [ "id-builder.age" ] [ system_yzx9-mbp ]
+# celeste only
+// genPublicKeysWithTrusted [ "id-builder.age" ] [ system_celeste ]
 # rpi5 only
 //
   genPublicKeysWithTrusted

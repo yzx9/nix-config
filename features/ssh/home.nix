@@ -99,7 +99,7 @@ lib.mkMerge [
       })
       # settings
       // mkSettingsForHosts [ "sirocco" "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ]
-      // mkSettingsForLegacyHosts [ "yzx9-mbp" ] [ ]
+      // mkSettingsForLegacyHosts [ "celeste" ] [ ]
       // mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ];
     };
   })

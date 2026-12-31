@@ -7,7 +7,7 @@ inputs.self.lib.mkDarwinConfiguration {
   dir = ./.;
 
   config.host = {
-    hostname = "yzx9-mbp";
+    hostname = "celeste";
     system = "aarch64-darwin";
     user = user_yzx9;
 
