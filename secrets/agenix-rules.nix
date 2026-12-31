@@ -21,31 +21,18 @@ let
     in
     builtins.listToAttrs (map (name: { inherit name value; }) names);
 
-  system_celeste = recipient "system/celeste";
-  system_sirocco = recipient "system/sirocco";
-  system_stratus = recipient "system/stratus";
-  system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
-  system_yzx9-ws = recipient "system/yzx9-ws";
-  systems = [
-    system_celeste
-    system_sirocco
-    system_stratus
-    system_yzx9-ws
-    system_yzx9-rpi5
-  ];
+  system_celeste = recipient "celeste_system";
+  user_celeste = recipient "celeste_user";
 
-  user_celeste = recipient "user/celeste";
-  user_sirocco = recipient "user/sirocco";
-  user_stratus = recipient "user/stratus";
-  user_yzx9-rpi5 = recipient "user/yzx9-rpi5";
-  user_yzx9-ws = recipient "user/yzx9-ws";
-  users = [
-    user_celeste
-    user_sirocco
-    user_stratus
-    user_yzx9-ws
-    user_yzx9-rpi5
-  ];
+  system_yzx9-ws = recipient "yzx9-ws_system";
+  user_yzx9-ws = recipient "yzx9-ws_user";
+  system_sirocco = recipient "sirocco_system";
+  user_sirocco = recipient "sirocco_user";
+
+  system_yzx9-rpi5 = recipient "yzx9-rpi5_system";
+  user_yzx9-rpi5 = recipient "yzx9-rpi5_user";
+  system_stratus = recipient "stratus_system";
+  user_stratus = recipient "stratus_user";
 
   rescue = recipient "rescue";
 
@@ -55,15 +42,55 @@ let
     rescue
   ];
 in
-genPublicKeysWithTrusted [
-  "atuin-sync-address.age"
-  "atuin-session.age"
-  "atuin-key.age"
-  "ssh-config.age"
-  "xray.json.age"
-  "xray_darwin.json.age"
-  "xray_linux.json.age"
-] (systems ++ users)
+genPublicKeysWithTrusted
+  [
+    "atuin-sync-address.age"
+    "atuin-session.age"
+    "atuin-key.age"
+    "ssh-config.age"
+    "xray.json.age"
+    "xray_darwin.json.age"
+    "xray_linux.json.age"
+  ]
+  [
+    system_celeste
+    user_celeste
+
+    system_yzx9-ws
+    user_yzx9-ws
+    system_sirocco
+    user_sirocco
+
+    system_yzx9-rpi5
+    user_yzx9-rpi5
+    system_stratus
+    user_stratus
+  ]
+//
+  genPublicKeysWithTrusted
+    [
+      "atuin-sync-address.age"
+      "atuin-session.age"
+      "atuin-key.age"
+      "ssh-config.age"
+      "xray.json.age"
+      "xray_darwin.json.age"
+      "xray_linux.json.age"
+    ]
+    [
+      system_celeste
+      user_celeste
+
+      system_yzx9-ws
+      user_yzx9-ws
+      system_sirocco
+      user_sirocco
+
+      system_yzx9-rpi5
+      user_yzx9-rpi5
+      system_stratus
+      user_stratus
+    ]
 //
   genPublicKeysWithTrusted
     [ "llm-api-keys.age" ]
