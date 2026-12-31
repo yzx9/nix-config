@@ -45,9 +45,9 @@ inputs.self.lib.mkNixosConfiguration {
     # Start the user manager at boot, before any SSH login.
     users.users.${user_yzx9.name}.linger = true;
 
-    # used by codex remote control
+    # Codex Remote Control uses /bin/cat; NixOS manages /bin as a symlink to /usr/bin.
     systemd.tmpfiles.rules = [
-      "L /bin/cat - - - - /run/current-system/sw/bin/cat"
+      "L /usr/bin/cat - - - - /run/current-system/sw/bin/cat"
     ];
   };
 }
