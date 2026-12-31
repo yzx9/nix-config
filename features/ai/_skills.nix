@@ -12,8 +12,8 @@ let
   matt-skills = pkgs.fetchFromGitHub {
     owner = "mattpocock";
     repo = "skills";
-    rev = "688f28b1fffc493a91d0d92f4a41ec1a8a853194";
-    hash = "sha256-UxnLdzz4tYBNmHkEO561veiUpxpR4iMlgHQL5dLLuTw=";
+    rev = "558baad362af1352fb24c7998d758ba15ed8d581";
+    hash = "sha256-pMzH5b/Cli220SwAfGRBClUT2EsShgoivC1O+0XPbrA=";
   };
 in
 {
