@@ -91,7 +91,7 @@ lib.mkMerge [
 
         # proxy jump
         "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";
-        "sirocco-frp stratus-frp cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
+        "sirocco-frp stratus-frp yzx9-ws cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
       }
       # tailscale
       // lib.genAttrs [ "celeste" "sirocco" "stratus" "yzx9-ws" "yzx9-rpi5" "cvcd-router0" ] (HostName: {
