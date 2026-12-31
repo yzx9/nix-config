@@ -61,7 +61,7 @@ This is an **installed NixOS disk image**, not an installer ISO. Build on an `aa
 (or a configured ARM Linux remote builder). Building needs neither an attached R6S nor a USB loader.
 
 ```sh
-export r6s_host=cvcd-router0  # or yzx9-r6s; select the board you intend to flash
+export r6s_host=cvcd-router0  # or stratus; select the board you intend to flash
 nix build -L ".#images.$r6s_host"
 (cd result/sd-image && sha256sum -c SHA256SUMS && zstd -t "$r6s_host.img.zst")
 ```

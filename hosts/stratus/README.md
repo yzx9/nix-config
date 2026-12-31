@@ -1,8 +1,8 @@
 # MCP Hub
 
-Envoy serves Streamable HTTP at `http://yzx9-r6s:30694/mcp` on the Tailscale IPv4 address.
+Envoy serves Streamable HTTP at `http://stratus:30694/mcp` on the Tailscale IPv4 address.
 Only `yzx9-ws` is allowed. **Any process on that machine can use the granted write tools.**
-Keep the tailnet policy restricted and bypass HTTP proxies for `yzx9-r6s`.
+Keep the tailnet policy restricted and bypass HTTP proxies for `stratus`.
 
 `envoy.service` resolves both IPv4 addresses at startup using the workstation's stable Tailscale
 node ID, not DNS. Restart the service if an address changes. If the workstation is re-enrolled,
@@ -20,7 +20,7 @@ An optional `scope` string in the credential replaces the entire list. For examp
 access to device discovery and status, use this JSON with a [personal OAuth client](https://dot.mindreset.tech/docs/service/open/personal/create_oauth_client):
 
 ```json
-{"client_id":"…","client_secret":"…","scope":"dot.devices:read dot.device.status:read"}
+{ "client_id": "…", "client_secret": "…", "scope": "dot.devices:read dot.device.status:read" }
 ```
 
 Only the r6s system and recovery identities can decrypt the existing ciphertext. To **replace**
@@ -31,7 +31,7 @@ For interactive edits of existing values, use agenix with an authorized identity
 ```sh
 just edit-secret dot-oauth.age < /secure/path/to/replacement.json
 git add secrets/dot-oauth.age
-just deploy yzx9-r6s
+just deploy stratus
 ```
 
 Dot uses `client_secret_basic` on a private token listener. The listener checks the returned

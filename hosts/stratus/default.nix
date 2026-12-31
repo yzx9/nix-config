@@ -7,7 +7,7 @@ inputs.self.lib.mkNixosNanopiR6sConfiguration {
   dir = ./.;
 
   config.host = {
-    hostname = "yzx9-r6s";
+    hostname = "stratus";
     system = "aarch64-linux";
     user = user_yzx9;
   };

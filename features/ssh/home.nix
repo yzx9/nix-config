@@ -85,20 +85,20 @@ lib.mkMerge [
 
       settings = {
         "sirocco-lan".HostName = "10.6.141.237";
+        "stratus-lan".HostName = "10.6.141.236";
         "yzx9-ws-lan".HostName = "10.6.141.235";
         "yzx9-rpi5-lan".HostName = "10.6.141.234";
-        "yzx9-r6s-lan".HostName = "10.6.141.236";
 
         # proxy jump
         "cvcd-gpu0 cvcd-gpu1".ProxyJump = "yzx9-rpi5";
-        "sirocco-frp cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
+        "sirocco-frp stratus-frp cvcd-gpu0-frp cvcd-gpu1-frp".ProxyJump = "yzx9-rpi5-frp";
       }
       # tailscale
-      // lib.genAttrs [ "sirocco" "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] (HostName: {
+      // lib.genAttrs [ "celeste" "sirocco" "stratus" "yzx9-ws" "yzx9-rpi5" "cvcd-router0" ] (HostName: {
         inherit HostName;
       })
       # settings
-      // mkSettingsForHosts [ "sirocco" "yzx9-ws" "yzx9-rpi5" "yzx9-r6s" "cvcd-router0" ] [ "lan" "frp" ]
+      // mkSettingsForHosts [ "sirocco" "stratus" "yzx9-ws" "yzx9-rpi5" "cvcd-router0" ] [ "lan" "frp" ]
       // mkSettingsForLegacyHosts [ "celeste" ] [ ]
       // mkSettingsForCvcdHosts [ "cvcd-gpu0" "cvcd-gpu1" ] [ "lan" "frp" ];
     };

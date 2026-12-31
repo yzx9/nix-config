@@ -23,27 +23,27 @@ let
 
   system_celeste = recipient "system/celeste";
   system_sirocco = recipient "system/sirocco";
-  system_yzx9-r6s = recipient "system/yzx9-r6s";
+  system_stratus = recipient "system/stratus";
   system_yzx9-rpi5 = recipient "system/yzx9-rpi5";
   system_yzx9-ws = recipient "system/yzx9-ws";
   systems = [
     system_celeste
     system_sirocco
+    system_stratus
     system_yzx9-ws
-    system_yzx9-r6s
     system_yzx9-rpi5
   ];
 
   user_celeste = recipient "user/celeste";
   user_sirocco = recipient "user/sirocco";
-  user_yzx9-r6s = recipient "user/yzx9-r6s";
+  user_stratus = recipient "user/stratus";
   user_yzx9-rpi5 = recipient "user/yzx9-rpi5";
   user_yzx9-ws = recipient "user/yzx9-ws";
   users = [
     user_celeste
     user_sirocco
+    user_stratus
     user_yzx9-ws
-    user_yzx9-r6s
     user_yzx9-rpi5
   ];
 
@@ -87,7 +87,7 @@ genPublicKeysWithTrusted [
     ]
     [ system_yzx9-rpi5 ]
 # r6s only
-// genPublicKeysWithTrusted [ "dot-oauth.age" ] [ system_yzx9-r6s ]
+// genPublicKeysWithTrusted [ "dot-oauth.age" ] [ system_stratus ]
 # cvcd-router0 only
 //
   genPublicKeysWithTrusted
