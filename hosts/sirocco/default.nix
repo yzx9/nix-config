@@ -12,23 +12,15 @@ inputs.self.lib.mkNixosConfiguration {
     user = user_yzx9;
   };
 
-  host =
-    { lib, ... }:
-    {
-      networking = mkNetworkingLab {
-        interface = "enp2s0";
-        address = "10.6.141.237";
-      };
+  config.features = {
+    proxy.selfHost.enable = true;
+    nvidia.enable = true;
+  };
 
-      # Set a local sudo password with passwd in the installer before rebooting.
-      users.users.${user_yzx9.name}.initialPassword = lib.mkForce null;
-
-      zramSwap = {
-        enable = true;
-        algorithm = "zstd";
-        memoryPercent = 50;
-        priority = 100;
-      };
-      boot.kernel.sysctl."vm.swappiness" = 100;
+  host = {
+    networking = mkNetworkingLab {
+      interface = "enp2s0";
+      address = "10.6.141.237";
     };
+  };
 }

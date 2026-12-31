@@ -20,6 +20,7 @@ inputs.self.lib.mkNixosConfiguration {
 
   config.features = {
     proxy.selfHost.enable = true;
+
     nvidia.enable = true;
 
     chatgpt.enable = true;
