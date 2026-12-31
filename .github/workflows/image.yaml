@@ -8,9 +8,9 @@ on:
         description: Raspberry Pi host
         type: choice
         required: true
-        default: yzx9-rpi5
+        default: cirrus
         options:
-          - yzx9-rpi5
+          - cirrus
 
 permissions:
   contents: read

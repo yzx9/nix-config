@@ -7,7 +7,7 @@ inputs.self.lib.mkNixosRpiConfiguration {
   dir = ./.;
 
   config.host = {
-    hostname = "yzx9-rpi5";
+    hostname = "cirrus";
     system = "aarch64-linux";
     user = user_yzx9;
   };

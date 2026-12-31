@@ -1,4 +1,7 @@
-# yzx9-rpi5 backup runbook
+# cirrus backup runbook
+
+The Borg archive prefix (`yzx9-rpi5-root-`) and OneDrive repository path
+(`Backups/yzx9-rpi5/restic`) retain the original host name for continuity.
 
 Two independent backup paths run in parallel from this host:
 

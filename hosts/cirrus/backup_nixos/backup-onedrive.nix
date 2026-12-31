@@ -74,7 +74,7 @@ in
   systemd.tmpfiles.rules = [ "d ${stateDir} 0700 root root -" ];
 
   services.restic.backups.onedrive = {
-    repository = "rclone:onedrive:Backups/yzx9-rpi5/restic";
+    repository = "rclone:onedrive:Backups/cirrus/restic";
     inherit passwordFile rcloneConfigFile;
 
     package = resticWithExportLock;

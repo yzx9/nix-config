@@ -74,7 +74,7 @@
 
     # disabled as prefer to use the QEMU emulator
     # {
-    #   hostName = "yzx9-rpi5";
+    #   hostName = "cirrus";
     #   systems = [ "aarch64-linux" ];
     #   protocol = "ssh-ng";
     #   supportedFeatures = [ "nixos-test" "benchmark" "big-parallel" "kvm" ];

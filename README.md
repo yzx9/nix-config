@@ -35,7 +35,7 @@ Each Raspberry Pi host has a ready-to-flash SD card image built with
 - **GitHub Actions:** Open **Actions → Build SD card image → Run workflow** and select the host. Download and extract
   the artifact within one day. From the extracted directory, verify `sd.img.zst` with `sha256sum -c SHA256SUMS`
   (macOS: `shasum -a 256 -c SHA256SUMS`).
-- **Local build:** Build the `images.<host>` flake output, for example with `nix build .#images.yzx9-rpi5`.
+- **Local build:** Build the `images.<host>` flake output, for example with `nix build .#images.cirrus`.
   Use `result/sd-image/*.img.zst` in place of `sd.img.zst` below.
 
 Flashing erases the card. Identify the device with `lsblk` (Linux) or `diskutil list` (macOS), then replace `sdX` or

@@ -29,8 +29,8 @@ let
   system_sirocco = recipient "sirocco_system";
   user_sirocco = recipient "sirocco_user";
 
-  system_yzx9-rpi5 = recipient "yzx9-rpi5_system";
-  user_yzx9-rpi5 = recipient "yzx9-rpi5_user";
+  system_cirrus = recipient "cirrus_system";
+  user_cirrus = recipient "cirrus_user";
   system_stratus = recipient "stratus_system";
   user_stratus = recipient "stratus_user";
 
@@ -61,8 +61,8 @@ genPublicKeysWithTrusted
     system_sirocco
     user_sirocco
 
-    system_yzx9-rpi5
-    user_yzx9-rpi5
+    system_cirrus
+    user_cirrus
     system_stratus
     user_stratus
   ]
@@ -86,8 +86,8 @@ genPublicKeysWithTrusted
       system_sirocco
       user_sirocco
 
-      system_yzx9-rpi5
-      user_yzx9-rpi5
+      system_cirrus
+      user_cirrus
       system_stratus
       user_stratus
     ]
@@ -97,7 +97,7 @@ genPublicKeysWithTrusted
     [
       user_celeste
       user_yzx9-ws
-      system_yzx9-rpi5
+      system_cirrus
     ]
 # celeste only
 // genPublicKeysWithTrusted [ "id-builder.age" ] [ system_celeste ]
@@ -112,7 +112,7 @@ genPublicKeysWithTrusted
       "radicale-auth.age"
       "readeck-env.age"
     ]
-    [ system_yzx9-rpi5 ]
+    [ system_cirrus ]
 # r6s only
 // genPublicKeysWithTrusted [ "dot-oauth.age" ] [ system_stratus ]
 # cvcd-router0 only
