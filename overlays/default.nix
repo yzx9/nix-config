@@ -12,7 +12,6 @@ let
     envoy = _: prev: {
       envoy = prev.envoy-bin;
     };
-    super-productivity = import ./super-productivity.nix;
     terminal-notifier = import ./terminal-notifier.nix;
   };
 in
