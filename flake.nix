@@ -148,7 +148,9 @@
             pkgs = nixpkgs.legacyPackages.${system};
             inherit (inputs.home-manager.lib) homeManagerConfiguration;
           };
-          mcp-hub = import ./hosts/stratus/envoy_nixos/_tests { pkgs = nixpkgs.legacyPackages.${system}; };
+          mcp-hub = import ./hosts/stratus/envoy_nixos/_tests {
+            pkgs = nixpkgs.legacyPackages.${system}.extend inputs.self.overlays.envoy;
+          };
           signoz =
             (nixpkgs.legacyPackages.${system}.extend inputs.self.overlays.default).testers.runNixOSTest
               ./nixosModules/tests/signoz.nix;
